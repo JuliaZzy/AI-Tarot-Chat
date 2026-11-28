@@ -1,20 +1,17 @@
 # Tarot
 
-塔罗解读网站，后端设计见 [技术文档](docs/backend-design.md)。项目正在从生活管理应用调整为塔罗项目。
+一个本地塔罗解读的初步体验版，设计文档见 [后端技术文档](docs/backend-design.md)。
 
-目前已建立 FastAPI 基础和 Ollama 模型客户端，默认使用文档指定的 `qwen3:14b`，上下文长度为 8192；推荐用的向量模型配置为 `bge-m3`。马赛塔罗牌图保留在 `marseille/`，原有牌库和牌义参考代码保留在 `legacy-tarot/`。
+## 启动
 
-## 本地运行
-
-需要 Python 3.11+ 和运行中的 Ollama。安装项目依赖，复制 `.env.example` 为 `.env`（按需修改），并在 Ollama 中准备模型：
+启动 Ollama，并确保安装了 `qwen2.5:3b`。在项目目录运行：
 
 ```bash
-pip install .
-ollama pull qwen3:14b
-ollama pull bge-m3
-uvicorn app.main:app --reload
+.venv-ocr/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-访问 `http://localhost:8000/healthz` 检查服务。模型实际调用需要 Ollama 服务及对应模型可用。
+打开 http://127.0.0.1:8000 ，输入问题，开始抽牌并洗牌（可重复），按需切牌，填写不重复的选牌数字并确认，然后点击解读。模型默认使用本地 Ollama 的 `qwen2.5:3b`，可通过 `LLM_MODEL` 和 `LLM_BASE_URL` 环境变量调整。按 Ctrl+C 停止服务。
 
-抽牌、解读、会话、记忆及推荐等业务接口尚未实现，模型客户端也尚未接入解读流程；牌义与牌阵数据需要校对和补全。当前健康检查不检测 Ollama 的连接状态。
+当前支持单张或三张牌的洗牌、可选切牌、选数字抽取和非流式解读；抽牌状态仅保存在服务内存，有效期一小时，重启后清除。线下选牌、数据库、记忆、追问、认证及流式输出尚未实现，抽牌结果尚未持久化。原有牌义供初步体验，仍需校对；解读仅供娱乐和自我反思。
+
+完整依赖要求 Python 3.11+，安装方式为 `pip install .`；上面的已有环境仅用于启动当前体验版。
