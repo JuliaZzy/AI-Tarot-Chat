@@ -1,0 +1,1249 @@
+[
+  {
+    "id": "single_card",
+    "name_zh": "单张牌",
+    "name_en": "Single Card",
+    "description": "适合每日指引或简单的是非倾向类问题",
+    "tags": [
+      "日常",
+      "快速"
+    ],
+    "suitable_for": [
+      "今天",
+      "每日",
+      "一个小问题"
+    ],
+    "intent_types": [
+      "guidance",
+      "daily"
+    ],
+    "example_questions": [
+      "今天最值得注意的一件事是什么？",
+      "我现在需要怎样的提醒？"
+    ],
+    "positions": [
+      {
+        "id": "card",
+        "name_zh": "指引",
+        "hint": "针对问题的核心提示，或当下最值得关注的主题",
+        "x": 0,
+        "y": 0
+      }
+    ],
+    "topics": [
+      "daily",
+      "self"
+    ],
+    "has_significator": false
+  },
+  {
+    "id": "three_card_time",
+    "name_zh": "时间三张",
+    "name_en": "Past Present Future",
+    "description": "适合了解一件事的来龙去脉和大致走向",
+    "tags": [
+      "通用",
+      "趋势"
+    ],
+    "suitable_for": [
+      "未来",
+      "接下来",
+      "走向",
+      "三个月"
+    ],
+    "intent_types": [
+      "trend",
+      "review"
+    ],
+    "example_questions": [
+      "我接下来三个月的工作会怎样发展？",
+      "这件事的来龙去脉是什么？"
+    ],
+    "positions": [
+      {
+        "id": "past",
+        "name_zh": "过去",
+        "hint": "与问题相关的过去背景和成因",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "present",
+        "name_zh": "现在",
+        "hint": "当前的状态和正在发生的事",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "future",
+        "name_zh": "未来",
+        "hint": "按当前趋势可能的走向，只是趋势而不是定论",
+        "x": 2,
+        "y": 0
+      }
+    ],
+    "topics": [
+      "trend"
+    ],
+    "has_significator": false
+  },
+  {
+    "id": "three_card_advice",
+    "name_zh": "现状・阻碍・建议",
+    "name_en": "Situation Obstacle Advice",
+    "description": "适合遇到困难时，想看清问题并得到行动方向",
+    "tags": [
+      "通用",
+      "决策"
+    ],
+    "suitable_for": [
+      "困难",
+      "怎么办",
+      "卡住"
+    ],
+    "intent_types": [
+      "analysis",
+      "guidance"
+    ],
+    "example_questions": [
+      "我卡在这件事上，可以怎么做？",
+      "当前的阻碍是什么？"
+    ],
+    "positions": [
+      {
+        "id": "situation",
+        "name_zh": "现状",
+        "hint": "目前所处的真实处境",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "obstacle",
+        "name_zh": "阻碍",
+        "hint": "眼下主要的阻碍或需要面对的问题",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "advice",
+        "name_zh": "建议",
+        "hint": "可以采取的态度或行动方向",
+        "x": 2,
+        "y": 0
+      }
+    ],
+    "topics": [
+      "decision"
+    ],
+    "has_significator": false
+  },
+  {
+    "id": "two_choice",
+    "name_zh": "二选一",
+    "name_en": "Two Paths",
+    "description": "适合在两个选项之间犹豫。提问时需要写明 A 和 B 分别是什么",
+    "tags": [
+      "决策"
+    ],
+    "suitable_for": [
+      "二选一",
+      "选择",
+      "还是"
+    ],
+    "intent_types": [
+      "choice"
+    ],
+    "example_questions": [
+      "留下和离开，哪一边更适合我？",
+      "选择 A 还是选择 B？"
+    ],
+    "positions": [
+      {
+        "id": "situation",
+        "name_zh": "现状",
+        "hint": "目前的处境和做选择的背景",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "a_process",
+        "name_zh": "选择A·过程",
+        "hint": "选择A之后会经历的过程",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "a_outcome",
+        "name_zh": "选择A·结果",
+        "hint": "选择A之后可能的结果",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "b_process",
+        "name_zh": "选择B·过程",
+        "hint": "选择B之后会经历的过程",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "b_outcome",
+        "name_zh": "选择B·结果",
+        "hint": "选择B之后可能的结果",
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "topics": [
+      "decision"
+    ],
+    "has_significator": false
+  },
+  {
+    "id": "relationship",
+    "name_zh": "关系牌阵",
+    "name_en": "Relationship Spread",
+    "description": "适合梳理一段关系的现状和相处方式",
+    "tags": [
+      "感情",
+      "人际"
+    ],
+    "suitable_for": [
+      "关系",
+      "感情",
+      "伴侣",
+      "对象"
+    ],
+    "intent_types": [
+      "relation"
+    ],
+    "example_questions": [
+      "我们这段关系现在是什么状态？",
+      "我该如何看待和他的相处？"
+    ],
+    "positions": [
+      {
+        "id": "self",
+        "name_zh": "我方",
+        "hint": "提问者在这段关系中的状态、感受和需求",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "other",
+        "name_zh": "对方",
+        "hint": "对方在关系中可能呈现的状态。只能作为参考视角，不可断言对方的真实想法",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "dynamic",
+        "name_zh": "关系现状",
+        "hint": "双方互动的整体氛围和模式",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "challenge",
+        "name_zh": "挑战",
+        "hint": "关系中的主要阻碍或需要面对的问题",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "advice",
+        "name_zh": "建议",
+        "hint": "对提问者的行动或心态建议",
+        "x": 1,
+        "y": 2
+      }
+    ],
+    "topics": [
+      "relationship"
+    ],
+    "has_significator": false
+  },
+  {
+    "id": "celtic_cross",
+    "name_zh": "凯尔特十字",
+    "name_en": "Celtic Cross",
+    "description": "最经典的完整牌阵，适合复杂或重要的问题。第5张固定为过去，第6张固定为近未来，不随指示牌朝向改变。",
+    "tags": [
+      "深度",
+      "综合"
+    ],
+    "suitable_for": [
+      "复杂",
+      "全面",
+      "深入"
+    ],
+    "intent_types": [
+      "analysis",
+      "trend",
+      "review"
+    ],
+    "example_questions": [
+      "这件事很复杂，我想完整地看一看。",
+      "请用凯尔特十字看我目前的处境。"
+    ],
+    "positions": [
+      {
+        "id": "present",
+        "name_zh": "现状",
+        "hint": "问题的核心，当下的处境",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "challenge",
+        "name_zh": "挑战",
+        "hint": "横在眼前的阻碍或相反的力量",
+        "x": 1,
+        "y": 1,
+        "rotate": 90
+      },
+      {
+        "id": "goal",
+        "name_zh": "冠冕",
+        "hint": "提问者的目标，或当下能达到的最好状态",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "foundation",
+        "name_zh": "根基",
+        "hint": "潜意识层面，问题的深层来源",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "past",
+        "name_zh": "过去",
+        "hint": "刚过去、仍在产生影响的事件",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "near_future",
+        "name_zh": "近未来",
+        "hint": "接下来短期内将出现的发展。这里固定为近未来，不是定论",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "self",
+        "name_zh": "自我",
+        "hint": "提问者自己的态度和处境",
+        "x": 3,
+        "y": 3
+      },
+      {
+        "id": "environment",
+        "name_zh": "环境",
+        "hint": "外部环境和他人的影响",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "hopes_fears",
+        "name_zh": "希望与恐惧",
+        "hint": "内心的期待与担忧",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "outcome",
+        "name_zh": "结果",
+        "hint": "按当前趋势可能的结果，不是定论",
+        "x": 3,
+        "y": 0
+      }
+    ],
+    "topics": [
+      "general"
+    ],
+    "has_significator": true
+  },
+  {
+    "id": "horseshoe",
+    "name_zh": "马蹄",
+    "name_en": "Horseshoe",
+    "description": "七张的通用牌阵，比凯尔特十字轻，适合大多数想看全貌的问题。最后一张是维持现状时最可能的结果，只是趋势。",
+    "tags": [
+      "通用",
+      "深度"
+    ],
+    "suitable_for": [
+      "全面",
+      "看看",
+      "整体"
+    ],
+    "intent_types": [
+      "analysis",
+      "trend"
+    ],
+    "example_questions": [
+      "这件事我想比较完整地看一看，但不要用到十张牌。"
+    ],
+    "topics": [
+      "general"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "past",
+        "name_zh": "过去",
+        "hint": "仍在影响现状的过去",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "environment",
+        "name_zh": "当前环境",
+        "hint": "提问者当下所处的环境",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "incoming",
+        "name_zh": "近期影响",
+        "hint": "近期将影响结果的事",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "attitude",
+        "name_zh": "想法与态度",
+        "hint": "提问者自己的想法和态度",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "other",
+        "name_zh": "其他影响",
+        "hint": "还需要留意的其他影响",
+        "x": 4,
+        "y": 0
+      },
+      {
+        "id": "obstacle",
+        "name_zh": "阻碍",
+        "hint": "眼前的阻碍",
+        "x": 5,
+        "y": 1
+      },
+      {
+        "id": "outcome",
+        "name_zh": "可能结果",
+        "hint": "若维持现状，最可能的走向，不是定论",
+        "x": 6,
+        "y": 2
+      }
+    ]
+  },
+  {
+    "id": "situation_action_outcome",
+    "name_zh": "现状・行动・结果",
+    "name_en": "Situation Action Outcome",
+    "description": "三张的决策牌阵：先看处境，再看可以采取的行动，最后看该行动可能带来的结果。",
+    "tags": [
+      "决策"
+    ],
+    "suitable_for": [
+      "怎么做",
+      "行动",
+      "结果"
+    ],
+    "intent_types": [
+      "guidance",
+      "analysis"
+    ],
+    "example_questions": [
+      "如果我采取行动，这件事会怎样发展？"
+    ],
+    "topics": [
+      "decision"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "situation",
+        "name_zh": "现状",
+        "hint": "目前的真实处境",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "action",
+        "name_zh": "行动",
+        "hint": "可以采取的行动",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "outcome",
+        "name_zh": "结果",
+        "hint": "采取该行动之后可能的结果，不是定论",
+        "x": 2,
+        "y": 0
+      }
+    ]
+  },
+  {
+    "id": "mind_body_spirit",
+    "name_zh": "心身灵",
+    "name_en": "Mind Body Spirit",
+    "description": "三张的整体自省：想法、现实中的行动，以及价值和直觉。",
+    "tags": [
+      "自我"
+    ],
+    "suitable_for": [
+      "自己",
+      "状态",
+      "平衡"
+    ],
+    "intent_types": [
+      "analysis",
+      "guidance"
+    ],
+    "example_questions": [
+      "我现在的想法、生活和内心分别是什么状态？"
+    ],
+    "topics": [
+      "self"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "mind",
+        "name_zh": "心",
+        "hint": "想法、担忧和正在告诉自己的话",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "body",
+        "name_zh": "身",
+        "hint": "现实条件与实际在做的事",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "spirit",
+        "name_zh": "灵",
+        "hint": "价值和直觉指向的方向",
+        "x": 2,
+        "y": 0
+      }
+    ]
+  },
+  {
+    "id": "pentagram",
+    "name_zh": "五芒星",
+    "name_en": "Pentagram",
+    "description": "五张牌按精神、风、火、水、土来看同一件事。元素与位置的对应取这一顺序，不是唯一传统。",
+    "tags": [
+      "自我",
+      "综合"
+    ],
+    "suitable_for": [
+      "元素",
+      "整体"
+    ],
+    "intent_types": [
+      "analysis"
+    ],
+    "example_questions": [
+      "用五个方面看我现在面对的这件事。"
+    ],
+    "topics": [
+      "self",
+      "general"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "spirit",
+        "name_zh": "精神",
+        "hint": "这件事在意义和方向上指向哪里",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "air",
+        "name_zh": "风",
+        "hint": "想法、说法和信息",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "fire",
+        "name_zh": "火",
+        "hint": "行动、欲望和推动力",
+        "x": 4,
+        "y": 1
+      },
+      {
+        "id": "water",
+        "name_zh": "水",
+        "hint": "情绪和关系里的感受",
+        "x": 1,
+        "y": 3
+      },
+      {
+        "id": "earth",
+        "name_zh": "土",
+        "hint": "物质条件、身体和可执行的部分",
+        "x": 3,
+        "y": 3
+      }
+    ]
+  },
+  {
+    "id": "relationship_7",
+    "name_zh": "关系七张",
+    "name_en": "Relationship Dynamics",
+    "description": "七张的关系牌阵。关于对方的牌只是牌面视角，不能当成对方的真实想法。走向是趋势，不是定论。",
+    "tags": [
+      "感情",
+      "人际"
+    ],
+    "suitable_for": [
+      "关系",
+      "感情",
+      "我们"
+    ],
+    "intent_types": [
+      "relation"
+    ],
+    "example_questions": [
+      "我们这段关系的连接、挑战和可能走向是什么？"
+    ],
+    "topics": [
+      "relationship"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "self",
+        "name_zh": "你的状态",
+        "hint": "提问者在这段关系中的状态和需求",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "other",
+        "name_zh": "对方的状态",
+        "hint": "牌面所呈现的对方状态，不是对方的真实想法",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "dynamic",
+        "name_zh": "关系现状",
+        "hint": "双方互动的整体氛围",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "bond",
+        "name_zh": "连接与优势",
+        "hint": "关系里现有的连接和可以依靠的地方",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "challenge",
+        "name_zh": "挑战",
+        "hint": "关系中主要的阻碍",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "advice",
+        "name_zh": "建议",
+        "hint": "对提问者的行动或心态建议",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "outcome",
+        "name_zh": "走向",
+        "hint": "这段关系按当前趋势可能的发展，不是定论",
+        "x": 1,
+        "y": 3
+      }
+    ]
+  },
+  {
+    "id": "partner_view",
+    "name_zh": "对方视角",
+    "name_en": "Partner View",
+    "description": "三张关系牌阵，对照你怎么看、牌面里的对方怎么看，以及两人之间的样子。对方一栏不是对方的真实想法。",
+    "tags": [
+      "感情"
+    ],
+    "suitable_for": [
+      "对方",
+      "他怎么想",
+      "她怎么看"
+    ],
+    "intent_types": [
+      "relation"
+    ],
+    "example_questions": [
+      "我以为的这段关系，和对方那边看起来一样吗？"
+    ],
+    "topics": [
+      "relationship"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "self_view",
+        "name_zh": "你怎么看",
+        "hint": "提问者对这段关系的看法和期待",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "other_view",
+        "name_zh": "对方怎么看",
+        "hint": "牌面所呈现的对方视角，不可断言对方的真实想法",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "between",
+        "name_zh": "你们之间",
+        "hint": "两人之间实际呈现的互动",
+        "x": 1,
+        "y": 1
+      }
+    ]
+  },
+  {
+    "id": "career_5",
+    "name_zh": "事业五张",
+    "name_en": "Career",
+    "description": "五张事业牌阵：处境、优势、挑战、可以做的行动，以及可能的结果。结果是趋势，不是定论。",
+    "tags": [
+      "事业"
+    ],
+    "suitable_for": [
+      "工作",
+      "事业",
+      "职业"
+    ],
+    "intent_types": [
+      "analysis",
+      "guidance"
+    ],
+    "example_questions": [
+      "我现在的工作处境、优势和可以怎么做？"
+    ],
+    "topics": [
+      "career"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "situation",
+        "name_zh": "当前处境",
+        "hint": "事业或工作上的真实处境",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "strength",
+        "name_zh": "优势",
+        "hint": "已经具备、可以依靠的能力或条件",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "challenge",
+        "name_zh": "挑战",
+        "hint": "眼前的阻碍或短板",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "action",
+        "name_zh": "建议行动",
+        "hint": "可以采取的具体行动",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "outcome",
+        "name_zh": "可能结果",
+        "hint": "按当前趋势可能的结果，不是定论",
+        "x": 2,
+        "y": 2
+      }
+    ]
+  },
+  {
+    "id": "decision_5",
+    "name_zh": "做或不做",
+    "name_en": "Do or Not",
+    "description": "五张决策牌阵，看做一件事、不做这件事、被忽略的因素，以及建议。和二选一互补：这里只有一条路的做与不做。",
+    "tags": [
+      "决策"
+    ],
+    "suitable_for": [
+      "要不要",
+      "做不做",
+      "是否"
+    ],
+    "intent_types": [
+      "choice",
+      "guidance"
+    ],
+    "example_questions": [
+      "我要不要接受这个机会？"
+    ],
+    "topics": [
+      "decision"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "situation",
+        "name_zh": "现状",
+        "hint": "做这个决定时的处境",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "do",
+        "name_zh": "做的话",
+        "hint": "若去做，可能经历的情况",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "dont",
+        "name_zh": "不做的话",
+        "hint": "若不做，可能经历的情况",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "overlooked",
+        "name_zh": "忽略的因素",
+        "hint": "提问者容易漏看的条件或感受",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "advice",
+        "name_zh": "建议",
+        "hint": "更值得采取的态度或下一步",
+        "x": 1,
+        "y": 3
+      }
+    ]
+  },
+  {
+    "id": "year_ahead",
+    "name_zh": "年度",
+    "name_en": "Year Ahead",
+    "description": "从提问当月起的连续十二个月，每月一张。指示牌若开启，表示全年主题，不占任何月份。",
+    "tags": [
+      "长期"
+    ],
+    "suitable_for": [
+      "今年",
+      "十二个月",
+      "一年"
+    ],
+    "intent_types": [
+      "trend",
+      "review"
+    ],
+    "example_questions": [
+      "从现在起的一年，每个月分别要注意什么？"
+    ],
+    "topics": [
+      "long_term"
+    ],
+    "has_significator": true,
+    "positions": [
+      {
+        "id": "month_01",
+        "name_zh": "第1个月",
+        "hint": "从提问当月起的第1个月",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "month_02",
+        "name_zh": "第2个月",
+        "hint": "从提问当月起的第2个月",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "month_03",
+        "name_zh": "第3个月",
+        "hint": "从提问当月起的第3个月",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "month_04",
+        "name_zh": "第4个月",
+        "hint": "从提问当月起的第4个月",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "month_05",
+        "name_zh": "第5个月",
+        "hint": "从提问当月起的第5个月",
+        "x": 4,
+        "y": 0
+      },
+      {
+        "id": "month_06",
+        "name_zh": "第6个月",
+        "hint": "从提问当月起的第6个月",
+        "x": 5,
+        "y": 0
+      },
+      {
+        "id": "month_07",
+        "name_zh": "第7个月",
+        "hint": "从提问当月起的第7个月",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "month_08",
+        "name_zh": "第8个月",
+        "hint": "从提问当月起的第8个月",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "month_09",
+        "name_zh": "第9个月",
+        "hint": "从提问当月起的第9个月",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "month_10",
+        "name_zh": "第10个月",
+        "hint": "从提问当月起的第10个月",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "month_11",
+        "name_zh": "第11个月",
+        "hint": "从提问当月起的第11个月",
+        "x": 4,
+        "y": 1
+      },
+      {
+        "id": "month_12",
+        "name_zh": "第12个月",
+        "hint": "从提问当月起的第12个月",
+        "x": 5,
+        "y": 1
+      }
+    ]
+  },
+  {
+    "id": "astrological_12",
+    "name_zh": "占星十二宫",
+    "name_en": "Houses",
+    "description": "十二宫的人生概览。宫位含义用通行的占星划分。指示牌若开启，只作为整场主题。",
+    "tags": [
+      "长期",
+      "综合"
+    ],
+    "suitable_for": [
+      "全面",
+      "人生",
+      "十二宫"
+    ],
+    "intent_types": [
+      "analysis",
+      "review"
+    ],
+    "example_questions": [
+      "用十二个生活领域看我现在的整体状况。"
+    ],
+    "topics": [
+      "long_term"
+    ],
+    "has_significator": true,
+    "positions": [
+      {
+        "id": "house_1",
+        "name_zh": "自我",
+        "hint": "自我形象与处事方式",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "house_2",
+        "name_zh": "财物",
+        "hint": "金钱、物资和价值感",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "house_3",
+        "name_zh": "沟通",
+        "hint": "日常交流、学习与近处环境",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "house_4",
+        "name_zh": "家庭根基",
+        "hint": "家、根源和内在安全感",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "house_5",
+        "name_zh": "创造与恋爱",
+        "hint": "创造、娱乐和恋爱的表达",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "house_6",
+        "name_zh": "工作与健康",
+        "hint": "日常事务、工作习惯和身体节奏。不替代医疗判断",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "house_7",
+        "name_zh": "伴侣",
+        "hint": "一对一的关系。对方的牌只是牌面视角",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "house_8",
+        "name_zh": "共享资源与转变",
+        "hint": "共同资源、深层联结和转变",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "house_9",
+        "name_zh": "远行与信念",
+        "hint": "远行、学习和信念",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "house_10",
+        "name_zh": "事业与声望",
+        "hint": "社会角色、事业和声誉",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "house_11",
+        "name_zh": "朋友与愿望",
+        "hint": "群体、友谊和长期愿望",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "house_12",
+        "name_zh": "潜意识",
+        "hint": "隐秘、休息和尚未觉察的部分",
+        "x": 3,
+        "y": 2
+      }
+    ]
+  },
+  {
+    "id": "tree_of_life",
+    "name_zh": "生命之树",
+    "name_en": "Tree of Life",
+    "description": "十个质点，从王冠到王国。画面上的树可以和这个编号不同，含义以质点为准。",
+    "tags": [
+      "长期",
+      "自我"
+    ],
+    "suitable_for": [
+      "生命之树",
+      "深层",
+      "意义"
+    ],
+    "intent_types": [
+      "analysis",
+      "review"
+    ],
+    "example_questions": [
+      "从更长的尺度看我现在的人生结构。"
+    ],
+    "topics": [
+      "long_term",
+      "self"
+    ],
+    "has_significator": true,
+    "positions": [
+      {
+        "id": "kether",
+        "name_zh": "王冠",
+        "hint": "方向与最上层的意图",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "chokmah",
+        "name_zh": "智慧",
+        "hint": "推动和开创的力量",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "binah",
+        "name_zh": "理解",
+        "hint": "容纳、成形和界限",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "chesed",
+        "name_zh": "慈悲",
+        "hint": "扩展、慷慨和支持",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "geburah",
+        "name_zh": "严厉",
+        "hint": "裁断、边界和必要的收缩",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "tiphareth",
+        "name_zh": "美",
+        "hint": "核心、平衡和自我认同",
+        "x": 1,
+        "y": 3
+      },
+      {
+        "id": "netzach",
+        "name_zh": "胜利",
+        "hint": "欲望、感受和坚持",
+        "x": 0,
+        "y": 4
+      },
+      {
+        "id": "hod",
+        "name_zh": "荣耀",
+        "hint": "思考、表达和技巧",
+        "x": 2,
+        "y": 4
+      },
+      {
+        "id": "yesod",
+        "name_zh": "基础",
+        "hint": "习惯、想象和无意识的根基",
+        "x": 1,
+        "y": 5
+      },
+      {
+        "id": "malkuth",
+        "name_zh": "王国",
+        "hint": "物质生活和正在发生的现实",
+        "x": 1,
+        "y": 6
+      }
+    ]
+  },
+  {
+    "id": "chakra_7",
+    "name_zh": "脉轮",
+    "name_en": "Chakras",
+    "description": "从海底轮到顶轮，看七个能量中心的状态。只供自我反思，不写成医学诊断。",
+    "tags": [
+      "自我",
+      "长期"
+    ],
+    "suitable_for": [
+      "身体",
+      "能量",
+      "状态"
+    ],
+    "intent_types": [
+      "analysis",
+      "guidance"
+    ],
+    "example_questions": [
+      "我从身体感到头脑，每一层现在是什么状态？"
+    ],
+    "topics": [
+      "self",
+      "long_term"
+    ],
+    "has_significator": false,
+    "positions": [
+      {
+        "id": "root",
+        "name_zh": "海底轮",
+        "hint": "安全、身体和立足感",
+        "x": 1,
+        "y": 6
+      },
+      {
+        "id": "sacral",
+        "name_zh": "脐轮",
+        "hint": "情绪、欲望和创造",
+        "x": 1,
+        "y": 5
+      },
+      {
+        "id": "solar",
+        "name_zh": "太阳神经丛",
+        "hint": "意志、边界和行动力",
+        "x": 1,
+        "y": 4
+      },
+      {
+        "id": "heart",
+        "name_zh": "心轮",
+        "hint": "情感、关系和取舍",
+        "x": 1,
+        "y": 3
+      },
+      {
+        "id": "throat",
+        "name_zh": "喉轮",
+        "hint": "表达和说出口的话",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "third_eye",
+        "name_zh": "眉心轮",
+        "hint": "直觉和如何理解局势",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "crown",
+        "name_zh": "顶轮",
+        "hint": "意义感和与更大方向的关系",
+        "x": 1,
+        "y": 0
+      }
+    ]
+  }
+]

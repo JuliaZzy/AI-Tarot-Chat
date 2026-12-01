@@ -1,0 +1,20 @@
+Metadata-Version: 2.4
+Name: tarot
+Version: 0.2.0
+Summary: Tarot reading backend
+Requires-Python: >=3.11
+Requires-Dist: fastapi<1,>=0.115
+Requires-Dist: uvicorn[standard]<1,>=0.32
+Requires-Dist: langgraph<2,>=1.0
+Requires-Dist: langchain<2,>=0.3
+Requires-Dist: langchain-core<2,>=0.3
+Requires-Dist: langchain-ollama<2,>=0.2
+Requires-Dist: pydantic-settings<3,>=2.6
+Requires-Dist: sqlalchemy[asyncio]<3,>=2.0.36
+Requires-Dist: asyncpg<1,>=0.30
+Requires-Dist: aiosqlite<1,>=0.20
+Requires-Dist: redis<7,>=5
+Requires-Dist: sse-starlette<4,>=2.1
+Requires-Dist: pyjwt<3,>=2.9
+Requires-Dist: structlog<26,>=24
+Requires-Dist: langfuse<4,>=3

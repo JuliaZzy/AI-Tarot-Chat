@@ -1,0 +1,7 @@
+{
+  "name": "arcana-celadon",
+  "private": true,
+  "dependencies": {
+    "@babel/runtime": "7.12.18"
+  }
+}

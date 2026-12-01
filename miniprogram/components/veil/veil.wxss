@@ -1,0 +1,124 @@
+.veil {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64rpx;
+  box-sizing: border-box;
+}
+
+.dim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(10, 15, 14, 0.5);
+  animation: veil-in 280ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  background: rgba(38, 43, 42, 0.86);
+  border: 1px solid rgba(233, 193, 118, 0.4);
+  border-radius: 32rpx;
+  padding: 44rpx 40rpx 28rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  animation: lift-in 280ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.veil.closing .dim,
+.veil.closing .card {
+  animation: fade-out 180ms cubic-bezier(0.3, 0, 1, 1) forwards;
+}
+
+.title {
+  display: block;
+  color: #e9c176;
+  font-size: 40rpx;
+  line-height: 52rpx;
+  font-weight: 600;
+  text-align: center;
+  font-family: "Songti SC", "STSong", "Source Han Serif SC", "Noto Serif SC", serif;
+}
+
+.content {
+  display: block;
+  color: #c1c8c5;
+  font-size: 28rpx;
+  line-height: 44rpx;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+  margin-top: 8rpx;
+  padding-top: 20rpx;
+  border-top: 1px solid rgba(65, 72, 70, 0.45);
+}
+
+.act {
+  flex: 1;
+  text-align: center;
+  padding: 16rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+.solo {
+  flex: none;
+  min-width: 220rpx;
+  padding: 16rpx 48rpx;
+}
+
+.quiet {
+  color: #c1c8c5;
+}
+
+.gold {
+  color: #412d00;
+  background: rgba(233, 193, 118, 0.92);
+}
+
+.pressed {
+  opacity: 0.82;
+}
+
+@keyframes veil-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes lift-in {
+  from { transform: translateY(16rpx); }
+  to { transform: translateY(0); }
+}
+
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dim,
+  .card,
+  .veil.closing .dim,
+  .veil.closing .card {
+    animation: none !important;
+  }
+}

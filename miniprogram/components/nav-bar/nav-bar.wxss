@@ -1,0 +1,75 @@
+.bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: rgba(15, 20, 19, 0.96);
+  padding-left: 40rpx;
+  padding-right: 40rpx;
+  box-sizing: border-box;
+}
+
+.row {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.spark {
+  color: #e9c176;
+  font-size: 36rpx;
+}
+
+.brand-name,
+.title {
+  color: #dfe3e1;
+  font-size: 40rpx;
+  font-weight: 600;
+  letter-spacing: 2rpx;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
+}
+
+.title {
+  font-size: 36rpx;
+  max-width: 380rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 999rpx;
+  border: 1px solid rgba(65, 72, 70, 0.9);
+  background: #1c2120;
+  color: #c1c8c5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34rpx;
+}
+
+.icon.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.count {
+  color: #e9c176;
+  font-size: 22rpx;
+  min-width: 72rpx;
+  text-align: right;
+}
+
+.pressed {
+  opacity: 0.72;
+}

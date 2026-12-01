@@ -1,0 +1,193 @@
+<view class="page">
+  <nav-bar title="{{spread.name_zh || '牌阵'}}" show-back="{{true}}" right-text="{{progress}}" />
+
+  <view class="flow {{motion}}">
+  <view wx:if="{{loadError}}" class="pending">
+    <text>{{loadError}}</text>
+    <button class="btn-secondary retry" hover-class="pressed" bindtap="bootstrap">重试</button>
+  </view>
+  <view wx:elif="{{!ready}}" class="pending">
+    <ritual-wait label="正在展开牌阵" />
+  </view>
+
+  <block wx:else>
+    <view class="explain">
+      <view class="explain-top">
+        <text class="kicker mono">AI 推荐牌阵 · 需抽 {{slots.length}} 张</text>
+        <text wx:if="{{tag}}" class="tag">{{tag}}</text>
+      </view>
+      <text class="reason">{{reason}}</text>
+    </view>
+
+    <text wx:if="{{recommendations.length > 1}}" class="alt-label">这次还可以换成</text>
+    <scroll-view wx:if="{{recommendations.length > 1}}" class="alt-scroll" scroll-x>
+      <view class="alt-row">
+        <view
+          wx:for="{{recommendations}}"
+          wx:key="spread_id"
+          class="chip {{item.spread_id === spreadId ? 'on' : ''}}"
+          data-id="{{item.spread_id}}"
+          bindtap="onSpread"
+        >{{item.name_zh}}</view>
+      </view>
+    </scroll-view>
+
+    <view class="mode">
+      <view class="mode-item {{mode === 'online' ? 'on' : ''}}" data-mode="online" bindtap="onMode">线上仪式抽牌</view>
+      <view class="mode-item {{mode === 'offline' ? 'on' : ''}}" data-mode="offline" bindtap="onMode">线下实体牌录入</view>
+    </view>
+
+    <view class="spread">
+      <view wx:for="{{slots}}" wx:key="positionId" class="slot">
+        <view class="slot-face" data-index="{{index}}" bindtap="onSlot">
+          <view wx:if="{{item.card}}" class="flip {{item.flipped ? 'flipped' : ''}} {{item.turning ? 'turning' : ''}} {{item.landing ? 'landing' : ''}}">
+            <view class="flip-face back">
+              <card-back />
+            </view>
+            <view class="flip-face front">
+              <card-face
+                src="{{item.card.image}}"
+                name="{{item.card.name}}"
+                kicker="{{item.card.label}}"
+                reversed="{{item.card.orientation === 'reversed'}}"
+              />
+            </view>
+          </view>
+          <view wx:else class="empty {{item.state}}">
+            <view class="empty-inner">
+              <text class="empty-index mono">{{item.index}}</text>
+              <text class="empty-mark">{{item.state === 'next' ? '+' : '▢'}}</text>
+              <text class="empty-label">{{item.state === 'next' ? '待抽 / 自选' : '空白牌位'}}</text>
+            </view>
+          </view>
+        </view>
+        <text class="slot-pos {{item.state === 'wait' ? 'dim' : ''}}">{{item.index}} · {{item.name}}</text>
+        <text class="slot-sub {{item.card ? (item.named ? 'named' : 'unnamed') : 'dim'}}">{{item.card && item.named ? item.card.name + ' · ' + (item.card.orientation === 'reversed' ? '逆位' : '正位') : '等待揭晓'}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{complete}}" class="panel rise">
+      <button class="btn-primary block" hover-class="pressed" disabled="{{busy}}" bindtap="interpret">查看牌面解析</button>
+    </view>
+
+    <view wx:elif="{{mode === 'online'}}" class="panel ritual {{panelFade ? 'fade' : ''}}">
+      <view wx:if="{{!hasCard}}" class="deck {{deckPose}}">
+        <view class="deck-edge"></view>
+        <view class="deck-card c1"><card-back /></view>
+        <view class="deck-card c2"><card-back /></view>
+        <view class="deck-card c3"><card-back /></view>
+        <view class="deck-card c4"><card-back /></view>
+      </view>
+      <view class="pair">
+        <button class="btn-secondary" hover-class="pressed" disabled="{{cut || hasCard}}" bindtap="shuffle">↻ 洗牌</button>
+        <button class="btn-secondary" hover-class="pressed" disabled="{{busy || shuffling || !shuffled || cut || hasCard}}" bindtap="cut">✂ 切牌</button>
+      </view>
+      <view class="pick">
+        <text class="pick-label">输入数字抽取第 {{nextIndex}} 张牌（1–78 号牌堆）</text>
+        <view class="pick-row">
+          <input
+            class="num"
+            type="number"
+            maxlength="2"
+            placeholder="1-78"
+            placeholder-class="ph"
+            value="{{number}}"
+            bindinput="onNumber"
+            bindconfirm="drawNumber"
+          />
+          <button class="btn-primary pick-btn" hover-class="pressed" disabled="{{busy || shuffling || !shuffled}}" bindtap="drawNumber">抽牌</button>
+        </view>
+      </view>
+      <text wx:if="{{status}}" class="status">{{status}}</text>
+    </view>
+
+    <view class="footer ritual {{panelFade ? 'fade' : ''}}">{{mode === 'offline' ? '点击空白牌框，搜索并放入你抽到的实体牌' : '若使用实体塔罗牌，切换到线下录入后点击空白牌框'}}</view>
+  </block>
+  </view>
+
+  <view class="sheet-mask {{sheetClosing ? 'closing' : ''}}" wx:if="{{sheet || sheetClosing}}">
+    <view class="sheet-dim" bindtap="closeSheet" catchtouchmove="noop"></view>
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-head">
+        <view>
+          <text class="kicker mono">OFFLINE SELECTION · 牌位 {{sheetSlot.index}}</text>
+          <text class="sheet-title serif">选择你抽到的实体牌</text>
+        </view>
+        <view class="close" hover-class="pressed" bindtap="closeSheet">×</view>
+      </view>
+
+      <view class="search-box">
+        <text class="search-icon">⌕</text>
+        <input
+          class="search"
+          value="{{query}}"
+          placeholder="搜索牌名或编号，如：隐士、星星"
+          placeholder-class="ph"
+          confirm-type="search"
+          bindinput="onQuery"
+          bindfocus="onFocus"
+        />
+        <scroll-view wx:if="{{dropdown}}" class="dropdown" scroll-y>
+          <view wx:if="{{searching}}" class="drop-empty">
+            <ritual-wait compact label="正在搜索" />
+          </view>
+          <view wx:elif="{{!matches.length}}" class="drop-empty">没有匹配的牌</view>
+          <view
+            wx:for="{{matches}}"
+            wx:key="id"
+            class="drop-item {{item.id === selectedId ? 'on' : ''}} {{item.used ? 'used' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="chooseMatch"
+          >
+            <text>{{item.label}} · {{item.name_zh}}{{item.used ? ' · 已放入' : ''}}</text>
+            <text class="drop-en">{{item.name_en}}</text>
+          </view>
+        </scroll-view>
+      </view>
+
+      <scroll-view class="group-scroll" scroll-x>
+        <view class="group-row">
+          <view
+            wx:for="{{groups}}"
+            wx:key="id"
+            class="chip {{group === item.id ? 'on' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="onGroup"
+          >{{item.name}}</view>
+        </view>
+      </scroll-view>
+
+      <view class="mode slim">
+        <view class="mode-item {{orientation === 'upright' ? 'on' : ''}}" data-id="upright" bindtap="onOrientation">正位 · Upright</view>
+        <view class="mode-item {{orientation === 'reversed' ? 'on' : ''}}" data-id="reversed" bindtap="onOrientation">逆位 · Reversed</view>
+      </view>
+
+      <scroll-view class="grid-scroll" scroll-y>
+        <view wx:if="{{!grid.length}}" class="drop-empty">这一组里没有匹配的牌</view>
+        <view class="grid">
+          <view
+            wx:for="{{grid}}"
+            wx:key="id"
+            class="grid-card {{item.used ? 'used' : ''}}"
+            data-id="{{item.id}}"
+            data-used="{{item.used}}"
+            bindtap="chooseGrid"
+          >
+            <card-face
+              src="{{item.imageUrl}}"
+              name="{{item.name_zh}}"
+              kicker="{{item.label}}"
+              selected="{{item.id === selectedId}}"
+              quiet="{{item.id !== selectedId}}"
+            />
+            <text class="grid-name {{item.id === selectedId ? 'on' : ''}}">{{item.label}} · {{item.name_zh}}</text>
+          </view>
+        </view>
+      </scroll-view>
+
+      <button class="btn-primary block confirm" hover-class="pressed" bindtap="confirmCard">{{confirmText}}</button>
+    </view>
+  </view>
+  <ritual-wait wx:if="{{waitLabel}}" cover label="{{waitLabel}}" />
+  <veil />
+</view>

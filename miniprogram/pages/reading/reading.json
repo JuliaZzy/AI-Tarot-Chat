@@ -1,0 +1,8 @@
+{
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/nav-bar",
+    "card-face": "/components/card-face/card-face",
+    "ritual-wait": "/components/ritual-wait/ritual-wait",
+    "veil": "/components/veil/veil"
+  }
+}

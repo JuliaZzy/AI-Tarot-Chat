@@ -1,0 +1,88 @@
+<view class="page">
+  <nav-bar title="牌面解析" show-back="{{true}}" show-bookmark="{{true}}" bind:bookmark="save" />
+
+  <view class="flow {{motion === 'page-leave' ? 'page-leave' : ''}}">
+  <view class="enter {{motion === 'page-enter' ? 'page-enter' : ''}}">
+  <view class="ask">
+    <text class="kicker mono">所问之事 · {{spreadName}}</text>
+    <text class="ask-text">“{{question}}”</text>
+  </view>
+
+  <view class="spread">
+    <view wx:for="{{cards}}" wx:key="index" class="slot">
+      <card-face src="{{item.image}}" name="{{item.name}}" reversed="{{item.orientation === 'reversed'}}" />
+      <text class="slot-pos">{{item.index}} · {{item.position}}</text>
+      <text class="slot-sub">{{item.name}} {{item.side}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{!hasReading}}" class="panel">
+    <text class="missing">这组牌还没有解读。</text>
+    <button class="btn-primary block" hover-class="pressed" disabled="{{busy}}" bindtap="generate">生成解读</button>
+  </view>
+  </view>
+
+  <block wx:if="{{hasReading}}">
+    <view class="articles">
+      <block wx:if="{{showSplit}}">
+        <block wx:for="{{cards}}" wx:key="index">
+          <view wx:if="{{cardNotes[index]}}" class="article rise" style="animation-delay: {{item.delay}}ms">
+            <view class="article-head">
+              <text class="article-title serif">{{item.name}}（{{item.side}}）</text>
+              <text wx:if="{{item.hint}}" class="article-hint">{{item.hint}}</text>
+            </view>
+            <rich-text class="rich" nodes="{{cardNodes[index]}}" />
+          </view>
+        </block>
+      </block>
+      <view wx:elif="{{cardSection}}" class="article rise">
+        <text class="article-title serif">{{cardSectionTitle}}</text>
+        <rich-text class="rich" nodes="{{cardSectionNodes}}" />
+      </view>
+
+      <view class="summary rise" style="animation-delay: {{summaryDelay}}ms">
+        <view class="summary-head">
+          <text class="article-title serif">综合星象指引</text>
+          <text class="spark">✦</text>
+        </view>
+        <rich-text class="rich" nodes="{{overallNodes}}" />
+        <view class="summary-actions">
+          <button class="btn-secondary" hover-class="pressed" bindtap="openFollow">继续追问</button>
+          <button class="btn-primary" hover-class="pressed" bindtap="restart">开启新占卜</button>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <view wx:if="{{followups.length}}" class="articles">
+    <view wx:for="{{followups}}" wx:key="id" class="article rise">
+      <text class="kicker">追问</text>
+      <text class="article-title serif">{{item.question}}</text>
+      <rich-text class="rich" nodes="{{item.nodes}}" />
+    </view>
+  </view>
+
+  <text class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
+  </view>
+
+  <view class="mask {{followClosing ? 'closing' : ''}}" wx:if="{{followOpen || followClosing}}" bindtap="closeFollow">
+    <view class="dialog" catchtap="noop">
+      <view class="dialog-head">
+        <text class="dialog-title serif">继续追问</text>
+        <view class="close" bindtap="closeFollow">×</view>
+      </view>
+      <text class="dialog-desc">基于已经抽出的牌继续问。不会重新抽牌。</text>
+      <textarea
+        class="area"
+        maxlength="1000"
+        value="{{followQuestion}}"
+        placeholder="例如：如果先不动主业，我这三个月可以做什么？"
+        placeholder-class="ph"
+        bindinput="onFollow"
+      />
+      <button class="btn-primary block" hover-class="pressed" disabled="{{busy}}" bindtap="sendFollow">发送</button>
+    </view>
+  </view>
+  <ritual-wait wx:if="{{waitLabel}}" cover label="{{waitLabel}}" />
+  <veil />
+</view>

@@ -1,0 +1,68 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+.face {
+  position: relative;
+  width: 100%;
+  padding-bottom: 150%;
+  border-radius: 12rpx;
+  overflow: hidden;
+  background: #181d1c;
+  border: 2rpx solid rgba(233, 193, 118, 0.65);
+  box-sizing: border-box;
+}
+
+.face.quiet {
+  border-color: rgba(65, 72, 70, 0.95);
+  opacity: 0.92;
+}
+
+.face.selected {
+  border-color: #e9c176;
+  box-shadow: 0 0 0 4rpx rgba(233, 193, 118, 0.35);
+  opacity: 1;
+}
+
+.inner,
+.img,
+.fallback {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.reversed {
+  transform: rotate(180deg);
+}
+
+.fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  padding: 12rpx;
+  box-sizing: border-box;
+  background:
+    linear-gradient(180deg, rgba(233, 193, 118, 0.16), transparent 28%),
+    radial-gradient(circle at 50% 40%, #1d3b36, #101615 72%);
+}
+
+.kicker {
+  color: #e9c176;
+  font-size: 22rpx;
+  letter-spacing: 2rpx;
+}
+
+.name {
+  color: #dfe3e1;
+  font-size: 24rpx;
+  line-height: 32rpx;
+  text-align: center;
+}

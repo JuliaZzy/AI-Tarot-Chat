@@ -185,6 +185,8 @@ tarot-backend/
 `id, name_zh, name_en, description, tags, suitable_for, intent_types, example_questions, positions[{id, name_zh, hint, x, y, rotate}]`
 其中 `intent_types` 是该牌阵适合的问题类型（`trend / choice / analysis / relation / review / guidance`），供推荐时按意图加权。
 
+牌阵目录、按主题推荐，以及指示牌开在哪些牌阵上，见 [spreads.md](spreads.md)。该文是设计，尚未改 `spreads.json`。计划新增的字段是 `topics` 和 `has_significator`。
+
 ### 6.2 PostgreSQL ✅ 草案
 
 ```sql
@@ -288,12 +290,41 @@ Alembic 迁移规范、messages 与 readings 的保留期限、用户注销时�
 `created → shuffled（可多次）→ cut（可选）→ picked（锁定）`。`picked` 之后不能再洗牌或重抽，避免对同一问题反复重抽。
 
 ### 7.2 规则 ✅
-- 随机性：`secrets.SystemRandom()`，牌序和正逆位都在服务端生成并保存。
+- 随机性：`secrets.SystemRandom()`，牌序和正逆位都在服务端生成并保存。洗牌已经把随机性做完。
 - 洗牌：riffle 与 overhand 随机交替，每轮随机选一个连续区间整段取反方向，最后以一次 riffle 收尾。
-- 切牌：随机位置（或用户指定位置）截断后前后对调。
 - 前端只拿到被选中的牌。
 - **抽牌结果先落库（`draws`），再调用模型**；解读失败时可对同一次抽牌"重新解读"。
-- 算法代码：⬜ 贴入 `app/domain/shuffle.py`（见之前的实现）。
+- 算法代码在 `app/domain/shuffle.py`。
+
+### 7.2.1 切牌 ✅ 现状 / ⬜ 发牌方式
+
+切牌是洗牌之后、发牌之前的传统步骤，本身不增加随机性。牌序只做一次循环移位，价值是仪式感，以及让用户选定从哪一张开始。
+
+**现状（已实现）**
+
+- 只能在 `shuffled` 状态切一次。未洗牌，或已经抽过，返回 409。
+- `POST /draws/{id}/cut` 的 `position` 可空。空则 `secrets.randbelow(77) + 1`，得到 1 到 77。
+- `cut_deck` 要求 `1 <= position < 78`，然后：
+
+```python
+deck = deck[position:] + deck[:position]
+```
+
+`position` 是切点，也是切片下标。切在 50 时，`deck[0]` 是原来的第 51 张（下标 50）。这就是「在第 50 张切开，取第 51 张作为牌顶」。
+
+- 切完之后，现在的抽取仍是用户报 1 到 78 的数字，取 `deck[number - 1]`，不是自动从牌顶往下发。
+
+**设计（尚未改代码）**
+
+哪些牌阵要切、指示牌是什么，见 [spreads.md](spreads.md)。机制如下：
+
+1. 所有牌阵都可以切。用户给切点；不给就由服务端在 1 到 77 之间代选。移位公式不变。
+2. 切完后从牌顶按位置顺序发牌，不再用用户报的数字去索引牌叠。
+3. `has_significator` 为真时，先取牌顶作指示牌并移出牌叠。它不占位置、不参与位置解读，只作为这次解读的主题写进 prompt。单张、三张和二选一默认没有指示牌。
+4. 凯尔特十字按 Waite，先有指示牌，再切牌、发 10 张。原书写切三次；三次都是同一种移位，仍然不增加随机性。当前接口只允许切一次。若走向含糊，可把第 10 张当作新的指示牌，重新洗、切、再发 10 张。这是「再摆一轮」，不是 `POST /sessions/{id}/followups`。继续追问不重新抽牌。
+5. 占星十二宫、生命之树、年度牌阵可以开指示牌。年度牌阵的指示牌是全年主题，不占 12 个月。
+
+线下选牌不走洗牌和切牌。指示牌若需要，由用户另选一张，同样不写入 `positions`。
 
 ### 7.3 校验（线上与线下共用）✅
 牌数等于牌阵位置数；`position` 属于该牌阵；牌不重复；`card_id` 在 78 张内；`orientation` 合法。
@@ -535,6 +566,8 @@ class RecommendState(TypedDict, total=False):
 | retrieve_candidates | 向量检索（问题 + 澄清内容）+ 意图加权（`intent_types` 命中则加分），返回 top-5 | 否 | 向量服务失败 → 按 tags 过滤全部牌阵 |
 | rerank_explain | 从候选里选 3 个，每个一句理由；**只能选候选中的 id** | 是 | 失败 → 沿用检索排序，理由用牌阵 `description` |
 | fallback | 得分过低时给通用牌阵（时间三张 + 单张） | 否 | — |
+
+上面的检索、重排和兜底表是旧方案。现在的推荐图是 `understand_intent` →（必要时 `ask_user`）→ `choose_spreads` → `finalize`。`choose_spreads` 把 `SPREADS` 生成的目录交给模型，规则在 `app/llm/prompts/choose_v1.md`。`COUNT_TO_SPREAD` 和关键词兜底已删除。详见 [spreads.md](spreads.md)。
 | finalize | 校验 id 都在 `SPREADS` 内；二选一时带上 `options` 供前端预填 A / B | 否 | — |
 
 **条件边**

@@ -1,0 +1,180 @@
+import json
+import uuid
+
+import structlog
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+from sse_starlette.sse import EventSourceResponse
+
+from app.core.deps import get_db, limited_user
+from app.core.runtime import get_runtime
+from app.core.tasks import spawn
+from app.db.models import User
+from app.domain.errors import AppError
+from app.llm.prompting import card_lines, resolve_cards
+from app.llm.tracing import graph_config
+from app.memory.repository import get_draw, get_reading
+from app.memory.service import summarize_turn
+from app.schemas.api import ReadingCompatIn, ReadingIn
+
+log = structlog.get_logger()
+router = APIRouter(tags=["readings"])
+
+
+def _inputs(user_id: str, session_id: str, question: str, draw_id: str | None) -> dict:
+    return {
+        "user_id": user_id,
+        "session_id": session_id,
+        "question": question,
+        "draw_id": draw_id,
+    }
+
+
+def _schedule(result: dict, session_id: str, user_id: str) -> None:
+    if result.get("risk") == "crisis" or not result.get("answer"):
+        return
+    draw = result.get("draw")
+    brief = ""
+    if draw:
+        brief = card_lines(resolve_cards(draw["spread_id"], draw["cards"]))
+    spawn(summarize_turn(session_id, user_id, result.get("question") or "", result["answer"], brief))
+
+
+async def _json_reading(user: User, session_id: uuid.UUID, question: str, draw_id: uuid.UUID | None) -> dict:
+    try:
+        result = await _run(user, session_id, question, draw_id)
+    except AppError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
+    except Exception as exc:
+        log.warning("reading_failed", session_id=str(session_id))
+        raise HTTPException(503, "无法连接 Ollama 或模型不可用，请确认 Ollama 正在运行且已安装模型。") from exc
+    return {
+        "content": result.get("answer", ""),
+        "reading_id": result.get("reading_id"),
+        "session_id": str(session_id),
+    }
+
+
+async def _run(user: User, session_id: uuid.UUID, question: str, draw_id: uuid.UUID | None) -> dict:
+    runtime = get_runtime()
+    config = graph_config(
+        thread_id=str(session_id),
+        user_id=str(user.id),
+        session_id=str(session_id),
+        name="reading",
+    )
+    result = await runtime.reading_graph.ainvoke(
+        _inputs(str(user.id), str(session_id), question, str(draw_id) if draw_id else None),
+        config,
+    )
+    _schedule(result, str(session_id), str(user.id))
+    return result
+
+
+async def _stream(user: User, session_id: uuid.UUID, question: str, draw_id: uuid.UUID | None):
+    runtime = get_runtime()
+    config = graph_config(
+        thread_id=str(session_id),
+        user_id=str(user.id),
+        session_id=str(session_id),
+        name="reading",
+    )
+    yield {"event": "meta", "data": json.dumps({"session_id": str(session_id)})}
+    answer = ""
+    risk = "ok"
+    reading_id = None
+    draw = None
+    try:
+        async for mode, payload in runtime.reading_graph.astream(
+            _inputs(str(user.id), str(session_id), question, str(draw_id) if draw_id else None),
+            config,
+            stream_mode=["custom", "updates"],
+        ):
+            if mode == "custom" and isinstance(payload, dict) and payload.get("type") == "token":
+                yield {"event": "token", "data": json.dumps({"t": payload.get("t", "")}, ensure_ascii=False)}
+            elif mode == "updates" and isinstance(payload, dict):
+                generated = payload.get("generate") or payload.get("crisis_reply") or {}
+                if generated.get("answer"):
+                    answer = generated["answer"]
+                if payload.get("crisis_reply"):
+                    risk = "crisis"
+                persisted = payload.get("persist") or {}
+                if persisted:
+                    reading_id = persisted.get("reading_id")
+                    risk = persisted.get("risk", risk)
+                    answer = persisted.get("answer") or answer
+                loaded = payload.get("load_context") or {}
+                if loaded.get("draw"):
+                    draw = loaded["draw"]
+        if reading_id:
+            yield {"event": "meta", "data": json.dumps({"reading_id": reading_id})}
+        yield {"event": "done", "data": "{}"}
+        _schedule({"risk": risk, "answer": answer, "question": question, "draw": draw}, str(session_id), str(user.id))
+    except AppError as exc:
+        yield {"event": "error", "data": json.dumps({"message": exc.message}, ensure_ascii=False)}
+    except Exception:
+        log.warning("reading_stream_failed", session_id=str(session_id))
+        yield {"event": "error", "data": json.dumps({"message": "解读失败，可重试"}, ensure_ascii=False)}
+
+
+@router.post("/readings")
+async def read_saved(body: ReadingCompatIn, user: User = Depends(limited_user), db: AsyncSession = Depends(get_db)):
+    try:
+        draw_id = uuid.UUID(body.draw_id)
+    except ValueError as exc:
+        raise HTTPException(404, "抽牌已过期或不存在") from exc
+    draw = await get_draw(db, draw_id, user.id)
+    if draw is None:
+        raise HTTPException(409, "请先完成抽牌")
+    try:
+        result = await _run(user, draw.session_id, draw.question, draw.id)
+    except AppError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
+    except Exception as exc:
+        log.warning("reading_failed", draw_id=str(draw_id))
+        raise HTTPException(503, "无法连接 Ollama 或模型不可用，请确认 Ollama 正在运行且已安装模型。") from exc
+    return {"content": result.get("answer", ""), "reading_id": result.get("reading_id")}
+
+
+@router.post("/sessions/{session_id}/readings")
+async def read_draw(
+    session_id: uuid.UUID,
+    body: ReadingIn,
+    user: User = Depends(limited_user),
+    db: AsyncSession = Depends(get_db),
+):
+    question = body.question.strip()
+    if body.draw_id is not None:
+        draw = await get_draw(db, body.draw_id, user.id)
+        if draw is None or draw.session_id != session_id:
+            raise HTTPException(404, "抽牌不存在")
+        question = question or draw.question
+    if not question:
+        raise HTTPException(400, "请输入问题")
+    if not body.stream:
+        return await _json_reading(user, session_id, question, body.draw_id)
+    return EventSourceResponse(_stream(user, session_id, question, body.draw_id))
+
+
+@router.post("/sessions/{session_id}/followups")
+async def follow_up(session_id: uuid.UUID, body: ReadingIn, user: User = Depends(limited_user)):
+    question = body.question.strip()
+    if not question:
+        raise HTTPException(400, "请输入问题")
+    if not body.stream:
+        return await _json_reading(user, session_id, question, None)
+    return EventSourceResponse(_stream(user, session_id, question, None))
+
+
+@router.post("/readings/{reading_id}/regenerate")
+async def regenerate(reading_id: uuid.UUID, user: User = Depends(limited_user), db: AsyncSession = Depends(get_db)):
+    found = await get_reading(db, reading_id, user.id)
+    if found is None:
+        raise HTTPException(404, "解读不存在")
+    reading, _session = found
+    if reading.draw_id is None:
+        raise HTTPException(400, "这次解读没有对应的抽牌")
+    draw = await get_draw(db, reading.draw_id, user.id)
+    if draw is None:
+        raise HTTPException(404, "抽牌不存在")
+    return EventSourceResponse(_stream(user, draw.session_id, draw.question, draw.id))

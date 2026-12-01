@@ -1,0 +1,85 @@
+<view class="page">
+  <nav-bar brand="{{true}}" />
+  <view class="flow {{motion}}">
+  <view class="hero">
+    <view class="intro">
+      <text class="kicker mono">ARCANA CELADON</text>
+      <text class="headline serif">于静谧星夜，聆听潜意识回响</text>
+      <text class="lead">闭目深呼吸，默念此刻最想探寻的困惑，轻触牌背开启专属占卜仪式</text>
+    </view>
+    <view class="stage">
+      <view class="back-wrap">
+        <card-back />
+      </view>
+      <button class="btn-primary block" hover-class="pressed" bindtap="openAsk">
+        <text>✦</text>
+        <text>点击抽牌</text>
+      </button>
+    </view>
+  </view>
+  <view class="footer">支持线上随机抽牌 · 亦支持线下实体牌面录入解析</view>
+  </view>
+  <tab-bar current="ask" />
+
+  <view class="mask {{modalClosing ? 'closing' : ''}}" wx:if="{{modal || modalClosing}}" bindtap="closeModal">
+    <view class="dialog" catchtap="noop">
+      <view class="dialog-head">
+        <view class="dialog-copy">
+          <text class="kicker mono">{{step === 'clarify' ? 'STEP 02 · 补充说明' : 'STEP 01 · 问卜启示'}}</text>
+          <text class="dialog-title serif">{{step === 'clarify' ? '再告诉我一点' : step === 'crisis' ? '先停在这里' : '输入你想了解的内容'}}</text>
+          <text class="dialog-desc">{{step === 'clarify' ? clarifyQuestion : step === 'crisis' ? crisisMessage : '描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境'}}</text>
+        </view>
+        <view class="close" hover-class="pressed" bindtap="closeModal">×</view>
+      </view>
+
+      <block wx:if="{{step === 'ask'}}">
+        <view class="field">
+          <text class="field-label">你的困惑或问题</text>
+          <textarea
+            class="area"
+            maxlength="1000"
+            value="{{question}}"
+            placeholder="例如：近期工作感到迷茫，未来三个月我的事业与副业发展会如何？"
+            placeholder-class="ph"
+            bindinput="onQuestion"
+          />
+        </view>
+        <view class="ideas">
+          <text class="hint">灵感参考</text>
+          <view class="chips">
+            <view
+              wx:for="{{suggestions}}"
+              wx:key="label"
+              class="chip {{selectedChip === index ? 'on' : ''}}"
+              data-index="{{index}}"
+              hover-class="pressed"
+              bindtap="onChip"
+            >{{item.label}}</view>
+          </view>
+        </view>
+      </block>
+
+      <view class="field" wx:if="{{step === 'clarify'}}">
+        <text class="field-label">你的补充</text>
+        <textarea
+          class="area"
+          maxlength="1000"
+          value="{{clarifyAnswer}}"
+          placeholder="用一两句话说说你更想看的部分"
+          placeholder-class="ph"
+          bindinput="onClarify"
+        />
+      </view>
+
+      <view class="dialog-actions">
+        <button class="btn-quiet" hover-class="pressed" bindtap="closeModal">返回</button>
+        <button wx:if="{{step !== 'crisis'}}" class="btn-primary" hover-class="pressed" disabled="{{busy}}" bindtap="recommend">
+          <text>✦</text>
+          <text>{{step === 'clarify' ? '继续推荐' : 'AI 推荐牌阵'}}</text>
+        </button>
+      </view>
+    </view>
+  </view>
+  <ritual-wait wx:if="{{busy}}" cover label="正在推荐牌阵" />
+  <veil />
+</view>

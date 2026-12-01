@@ -1,0 +1,9 @@
+{
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/nav-bar",
+    "tab-bar": "/components/tab-bar/tab-bar",
+    "ritual-wait": "/components/ritual-wait/ritual-wait",
+    "veil": "/components/veil/veil"
+  },
+  "backgroundColor": "#0F1413"
+}

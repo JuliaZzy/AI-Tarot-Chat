@@ -1,4 +1,5 @@
 node_modules
+miniprogram_npm
 .next
 out
 .env
@@ -17,3 +18,9 @@ __pycache__/
 *.py[cod]
 .Python
 ./scripts
+*.db
+.pytest_cache
+.uv-cache
+*.db
+.pytest_cache
+.uv-cache

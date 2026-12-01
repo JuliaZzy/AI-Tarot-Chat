@@ -1,0 +1,7 @@
+<view class="back">
+  <view class="frame">
+    <view class="diamond"></view>
+    <text class="mark">✦</text>
+    <text class="latin">ARCANA</text>
+  </view>
+</view>

@@ -1,0 +1,9 @@
+{
+  "desc": "秘境塔罗",
+  "rules": [
+    {
+      "action": "allow",
+      "page": "*"
+    }
+  ]
+}

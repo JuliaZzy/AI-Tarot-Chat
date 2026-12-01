@@ -1,0 +1,20 @@
+<view class="bar" style="padding-top: {{statusBar}}px">
+  <view class="row">
+    <block wx:if="{{brand}}">
+      <view class="brand">
+        <text class="spark">✦</text>
+        <text class="brand-name serif">秘境塔罗</text>
+      </view>
+      <view class="icon ghost"></view>
+    </block>
+    <block wx:else>
+      <view wx:if="{{showBack}}" class="icon" hover-class="pressed" bindtap="onBack">‹</view>
+      <view wx:else class="icon ghost"></view>
+      <text class="title serif">{{title}}</text>
+      <view wx:if="{{showBookmark}}" class="icon" hover-class="pressed" bindtap="onBookmark">☆</view>
+      <text wx:elif="{{rightText}}" class="count mono">{{rightText}}</text>
+      <view wx:else class="icon ghost"></view>
+    </block>
+  </view>
+</view>
+<view style="height: {{spacer}}px"></view>

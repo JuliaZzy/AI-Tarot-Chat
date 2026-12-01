@@ -1,0 +1,32 @@
+<view class="page">
+  <nav-bar title="本命" />
+  <view wx:if="{{loading}}" class="empty">
+    <ritual-wait label="正在翻开本命" />
+  </view>
+  <block wx:else>
+    <view class="intro">
+      <text class="kicker mono">THE SEEKER</text>
+      <text class="lead">跨次占卜留下的长期记忆会收在这里。一次会话沉静之后，才会写入。</text>
+    </view>
+
+    <view class="section">
+      <text class="kicker">记在心里的事</text>
+      <view wx:if="{{!facts.length}}" class="card muted">还没有整理出稳定的事实。</view>
+      <view wx:for="{{facts}}" wx:key="id" class="card">
+        <text class="kicker">{{item.category}}</text>
+        <text class="body">{{item.content}}</text>
+      </view>
+    </view>
+
+    <view class="section">
+      <text class="kicker">过往会话</text>
+      <view wx:if="{{!episodes.length}}" class="card muted">还没有跨次摘要。</view>
+      <view wx:for="{{episodes}}" wx:key="id" class="card">
+        <text class="when mono">{{item.when}}</text>
+        <text class="body">{{item.summary}}</text>
+      </view>
+    </view>
+  </block>
+  <tab-bar current="self" />
+  <veil />
+</view>
