@@ -25,9 +25,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(default=30, gt=0)
     crisis_use_llm: bool = False
 
-    auth_required: bool = False
-    local_username: str = "local"
-    local_password: str = "local"
+    wechat_app_id: str = "wx1bbb9d7ad831d2e6"
+    wechat_app_secret: str = ""
     jwt_secret: str = "dev-only-change-me-please-use-32b"
     jwt_days: int = Field(default=7, gt=0)
 

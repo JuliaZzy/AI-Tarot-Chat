@@ -1,6 +1,7 @@
 import uuid
 
-from fastapi import Depends, HTTPException, Request
+import jwt
+from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,7 +9,6 @@ from app.core.config import get_settings
 from app.core.runtime import get_runtime
 from app.core.security import read_user_id
 from app.db.models import User
-from app.memory.repository import get_user_by_name
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -19,25 +19,18 @@ async def get_db():
 
 
 async def current_user(
-    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    settings = get_settings()
-    if credentials is not None:
-        try:
-            user_id = read_user_id(credentials.credentials)
-            user = await db.get(User, user_id)
-        except Exception as exc:
-            raise HTTPException(401, "登录已失效") from exc
-        if user is None:
-            raise HTTPException(401, "登录已失效")
-        return user
-    if settings.auth_required:
+    if credentials is None or not credentials.credentials:
         raise HTTPException(401, "请先登录")
-    user = await get_user_by_name(db, settings.local_username)
+    try:
+        user_id = read_user_id(credentials.credentials)
+    except (jwt.PyJWTError, ValueError) as exc:
+        raise HTTPException(401, "登录已失效") from exc
+    user = await db.get(User, user_id)
     if user is None:
-        raise HTTPException(500, "本地用户不存在")
+        raise HTTPException(401, "登录已失效")
     return user
 
 

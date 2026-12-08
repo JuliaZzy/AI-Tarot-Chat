@@ -83,13 +83,13 @@
         <button class="btn-secondary" hover-class="pressed" disabled="{{busy || shuffling || !shuffled || cut || hasCard}}" bindtap="cut">✂ 切牌</button>
       </view>
       <view class="pick">
-        <text class="pick-label">输入数字抽取第 {{nextIndex}} 张牌（1–78 号牌堆）</text>
+        <text class="pick-label">输入 1–78 的数字，还差 {{slots.length - filledCount}} 张。可一次填写，也可以先确认一部分，空格或逗号分开</text>
         <view class="pick-row">
           <input
             class="num"
-            type="number"
-            maxlength="2"
-            placeholder="1-78"
+            type="text"
+            maxlength="80"
+            placeholder="如 8 36 72"
             placeholder-class="ph"
             value="{{number}}"
             bindinput="onNumber"

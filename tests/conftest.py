@@ -6,7 +6,6 @@ os.environ["LANGFUSE_ENABLED"] = "false"
 os.environ["EMBED_ON_STARTUP"] = "false"
 os.environ["CRISIS_USE_LLM"] = "false"
 os.environ["REDIS_URL"] = ""
-os.environ["AUTH_REQUIRED"] = "false"
 
 
 @pytest.fixture
@@ -27,13 +26,22 @@ async def runtime(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-async def client(runtime):
+async def client(runtime, monkeypatch):
     from httpx import ASGITransport, AsyncClient
 
+    from app.core.wechat import WechatIdentity
     from app.main import app
     from tests.fakes import FakeLLM
+    import app.core.wechat as wechat
 
+    async def fake_exchange(code: str) -> WechatIdentity:
+        return WechatIdentity(openid=f"test-{code}", unionid=None)
+
+    monkeypatch.setattr(wechat, "exchange_code", fake_exchange)
     runtime.llm = FakeLLM()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test", follow_redirects=True) as http:
+        login = await http.post("/auth/wechat", json={"code": "tester"})
+        assert login.status_code == 200, login.text
+        http.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
         yield http

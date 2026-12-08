@@ -97,18 +97,17 @@ async def pick(
         data = await _service().pick(draw_id, str(user.id), body.numbers)
     except DrawError as exc:
         raise HTTPException(exc.status, exc.message) from exc
-    data["draw_id"] = draw_id
-    resolved = resolve_cards(data["spread_id"], data["cards"])
-    presented = present_cards(resolved)
     if data["state"] != "picked":
         return {
             "state": "picking",
             "draw_id": draw_id,
-            "picked_count": len(presented),
+            "picked_count": len(data["cards"]),
             "total": len(SPREADS[data["spread_id"]].positions),
-            "cards": presented,
+            "numbers": data.get("used_numbers") or [],
         }
+    data["draw_id"] = draw_id
     await _persist(db, data, user, "online")
+    presented = present_cards(resolve_cards(data["spread_id"], data["cards"]))
     return {"state": "picked", "draw_id": draw_id, "cards": presented}
 
 

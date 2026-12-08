@@ -12,7 +12,7 @@ uv sync
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-接口在 http://127.0.0.1:8000 。产品界面是微信小程序，用微信开发者工具打开本项目目录；开发时在「详情 → 本地设置」勾选不校验合法域名。接口地址写在 `miniprogram/config.js`。根路径仍留着原先的简易页面。默认不强制登录，请求记在本地用户 `local` 上。
+接口在 http://127.0.0.1:8000 。产品界面是微信小程序，用微信开发者工具打开本项目目录；开发时在「详情 → 本地设置」勾选不校验合法域名。接口地址写在 `miniprogram/config.js`。小程序启动时 `wx.login`，后端用 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 换成 openid 并签发 JWT。AppSecret 写在 `.env`，不要放进小程序。
 
 牌局、解读和记忆写在 PostgreSQL（`127.0.0.1:5433`，库名 `tarot`，账号 `tarot` / `tarot`）。本机如果已经有 PostgreSQL 占着 5432，Compose 会把容器映射到 5433。进行中的洗牌、限流和会话摘要缓存在 Redis（`127.0.0.1:6379`）。配置见 `.env.example`。
 
@@ -28,6 +28,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
+| POST | `/auth/wechat` | 用 `wx.login` 的 `code` 登录，返回 `access_token` |
 | GET | `/cards?q=&group=` | 牌库。`q` 模糊匹配牌名、别名、编号和罗马数字；`group` 为 `major`、`wands`、`cups`、`swords`、`pentacles` |
 | POST | `/draws`、`/draws/{id}/shuffle`、`/cut`、`/pick` | 线上抽牌。`pick` 可以一次提交全部数字，也可以洗牌后每次提交一个数字，逐张揭晓 |
 | POST | `/draws/manual` | 线下选牌，每张牌带 `position`、`card_id` 和 `orientation`（`upright` / `reversed`） |

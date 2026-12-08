@@ -66,59 +66,37 @@ class DrawSession:
 
     async def pick(self, draw_id: str, user_id: str, numbers: list[int]) -> dict:
         data = await self._load(draw_id, user_id)
-        spread = SPREADS[data["spread_id"]]
-        if not numbers:
-            raise DrawError("请填写 1 到 78 的数字")
-        if data["state"] in ("shuffled", "cut") and len(numbers) == len(spread.positions):
-            return await self._pick_batch(draw_id, data, numbers, spread)
         if data["state"] not in ("shuffled", "cut", "picking"):
             raise DrawError("请先洗牌，已抽取的牌不能重抽", 409)
-        if len(numbers) != 1:
-            raise DrawError("请填写一个 1 到 78 的数字，或一次填满全部牌位")
-        return await self._pick_next(draw_id, data, numbers[0], spread)
-
-    async def _pick_batch(self, draw_id: str, data: dict, numbers: list[int], spread) -> dict:
-        if len(set(numbers)) != len(numbers) or any(number < 1 or number > 78 for number in numbers):
-            raise DrawError("请按牌阵填写规定数量的不同数字，每个数字应在 1 到 78 之间")
-        cards = [
-            {
-                "position": position.id,
-                "card_id": data["deck"][number - 1]["card_id"],
-                "orientation": data["deck"][number - 1]["orientation"],
-            }
-            for number, position in zip(numbers, spread.positions)
-        ]
-        validate_draw(spread.id, cards)
-        data["cards"] = cards
-        data["state"] = "picked"
-        data.pop("deck", None)
-        data.pop("used_numbers", None)
-        await self._save(draw_id, data)
-        return data
-
-    async def _pick_next(self, draw_id: str, data: dict, number: int, spread) -> dict:
         if "deck" not in data:
             raise DrawError("抽牌已过期或服务已重启，请重新开始", 404)
-        if number < 1 or number > 78:
-            raise DrawError("请填写一个 1 到 78 的数字")
-        used = set(data.get("used_numbers") or [])
-        if number in used:
-            raise DrawError("这个数字已经抽过")
+        spread = SPREADS[data["spread_id"]]
         existing = list(data.get("cards") or [])
-        if len(existing) >= len(spread.positions):
+        remain = len(spread.positions) - len(existing)
+        if remain <= 0:
             raise DrawError("已抽取的牌不能重抽", 409)
-        picked = data["deck"][number - 1]
-        if any(card["card_id"] == picked["card_id"] for card in existing):
-            raise DrawError("牌不能重复")
-        existing.append(
-            {
-                "position": spread.positions[len(existing)].id,
-                "card_id": picked["card_id"],
-                "orientation": picked["orientation"],
-            }
-        )
+        if not numbers or any(number < 1 or number > 78 for number in numbers):
+            raise DrawError("请填写 1 到 78 的数字")
+        if len(set(numbers)) != len(numbers):
+            raise DrawError("数字不能重复")
+        if len(numbers) > remain:
+            raise DrawError("填写的数字超过了剩余牌位")
+        used = list(data.get("used_numbers") or [])
+        if any(number in set(used) for number in numbers):
+            raise DrawError("这个数字已经抽过")
+        for number, position in zip(numbers, spread.positions[len(existing) :]):
+            picked = data["deck"][number - 1]
+            if any(card["card_id"] == picked["card_id"] for card in existing):
+                raise DrawError("牌不能重复")
+            existing.append(
+                {
+                    "position": position.id,
+                    "card_id": picked["card_id"],
+                    "orientation": picked["orientation"],
+                }
+            )
         data["cards"] = existing
-        data["used_numbers"] = sorted(used | {number})
+        data["used_numbers"] = used + list(numbers)
         if len(existing) == len(spread.positions):
             validate_draw(spread.id, existing)
             data["state"] = "picked"

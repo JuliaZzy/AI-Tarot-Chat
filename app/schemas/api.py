@@ -3,9 +3,8 @@ import uuid
 from pydantic import BaseModel, Field
 
 
-class LoginIn(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=4, max_length=128)
+class WechatLoginIn(BaseModel):
+    code: str = Field(min_length=1, max_length=128)
 
 
 class DrawIn(BaseModel):

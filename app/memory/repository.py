@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import structlog
 from sqlalchemy import delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChatSession, Draw, EpisodicMemory, Message, Reading, User, UserFact, utcnow
@@ -28,8 +29,35 @@ def _parse_date(value) -> date | None:
         return None
 
 
-async def get_user_by_name(db: AsyncSession, username: str) -> User | None:
-    return (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
+async def get_user_by_openid(db: AsyncSession, openid: str) -> User | None:
+    return (await db.execute(select(User).where(User.openid == openid))).scalar_one_or_none()
+
+
+async def upsert_wechat_user(db: AsyncSession, openid: str, unionid: str | None) -> User:
+    user = await get_user_by_openid(db, openid)
+    if user is not None:
+        if unionid and user.unionid != unionid:
+            user.unionid = unionid
+            await db.commit()
+        return user
+    unbound = list((await db.execute(select(User).where(User.openid.is_(None)))).scalars().all())
+    if len(unbound) == 1:
+        user = unbound[0]
+        user.openid = openid
+        user.unionid = unionid
+    else:
+        user = User(openid=openid, unionid=unionid)
+        db.add(user)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        user = await get_user_by_openid(db, openid)
+        if user is None:
+            raise
+        return user
+    await db.refresh(user)
+    return user
 
 
 async def get_session(db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID) -> ChatSession | None:

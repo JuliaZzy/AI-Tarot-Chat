@@ -63,8 +63,26 @@ def _keywords(text: str) -> list[str]:
 
 
 def _meaning(raw: dict, name_zh: str, side: str) -> Meaning:
-    text = raw[name_zh][side]
-    return Meaning(keywords=_keywords(text), meaning=text)
+    card = raw[name_zh]
+    block = card[side]
+    listed = card.get("keywords")
+    keywords = listed.get(side) if isinstance(listed, dict) else None
+    if isinstance(block, str):
+        text = block
+    elif isinstance(block, dict):
+        if isinstance(block.get("meaning"), str) and block["meaning"].strip():
+            text = block["meaning"].strip()
+        else:
+            parts = [block.get("excess"), block.get("blocked")]
+            text = " ".join(part.strip() for part in parts if isinstance(part, str) and part.strip())
+    else:
+        raise TypeError(f"{name_zh} 的{side}牌义格式不对")
+    summary = card.get("summary")
+    if side == "upright" and isinstance(summary, str) and summary.strip() and summary.strip() not in text:
+        text = f"{summary.strip()} {text}".strip()
+    if not isinstance(keywords, list):
+        keywords = _keywords(text)
+    return Meaning(keywords=[item for item in keywords if isinstance(item, str) and item], meaning=text)
 
 
 def load_cards() -> dict[str, Card]:

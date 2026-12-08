@@ -17,6 +17,23 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+function parseNumbers(raw) {
+  const parts = String(raw || "")
+    .trim()
+    .split(/[\s,，、]+/)
+    .filter(Boolean)
+  if (!parts.length) return { error: "请输入 1 到 78 的数字" }
+  const numbers = []
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return { error: "请输入 1 到 78 的数字，多个用空格或逗号分开" }
+    const number = Number(part)
+    if (number < 1 || number > 78) return { error: "请输入 1 到 78 的数字" }
+    numbers.push(number)
+  }
+  if (new Set(numbers).size !== numbers.length) return { error: "数字不能重复" }
+  return { numbers }
+}
+
 Page({
   data: {
     ready: false,
@@ -47,6 +64,7 @@ Page({
     drawId: "",
     sessionId: "",
     number: "",
+    confirmedNumbers: [],
     status: "",
     busy: false,
     searching: false,
@@ -161,6 +179,7 @@ Page({
       sessionId: data.session_id,
       shuffled: false,
       cut: false,
+      confirmedNumbers: [],
     })
   },
   onSpread(e) {
@@ -184,7 +203,7 @@ Page({
     const spread = this.data.spreads.find((item) => item.id === spreadId)
     if (!spread) return
     const meta = this.spreadMeta(spread)
-    this.setData({ ...meta, shuffled: false, cut: false, number: "", status: "" })
+    this.setData({ ...meta, shuffled: false, cut: false, number: "", confirmedNumbers: [], status: "" })
     this.commitSlots(this.makeSlots(spread))
     if (this.data.mode === "online") {
       try {
@@ -223,6 +242,7 @@ Page({
       shuffled: false,
       cut: false,
       number: "",
+      confirmedNumbers: [],
       status: "",
       deckPose: "",
     })
@@ -267,7 +287,7 @@ Page({
       do {
         this._shuffleAgain = false
         await api.post(`/draws/${this.data.drawId}/shuffle`)
-        this.setData({ shuffled: true, status: "洗牌完成，可以切牌，或输入数字抽下一张。" })
+        this.setData({ shuffled: true, status: "洗牌完成，可以切牌，或输入数字抽牌。" })
       } while (this._shuffleAgain && !this.data.cut && !this.data.hasCard)
     } catch (error) {
       api.fail(error.message)
@@ -298,29 +318,52 @@ Page({
   async drawNumber() {
     if (this.data.busy || this.data.shuffling || this.data.mode !== "online" || this.data.complete) return
     if (!this.data.shuffled) return api.fail("请先洗牌")
-    const raw = String(this.data.number || "").trim()
-    const number = Number(raw)
-    if (!raw || !Number.isInteger(number) || number < 1 || number > 78) return api.fail("请输入 1 到 78 的数字")
+    const parsed = parseNumbers(this.data.number)
+    if (parsed.error) return api.fail(parsed.error)
+    const remain = this.data.slots.length - this.data.filledCount
+    if (parsed.numbers.length > remain) return api.fail("填写的数字超过了剩余牌位")
+    const known = new Set(this.data.confirmedNumbers || [])
+    if (parsed.numbers.some((number) => known.has(number))) return api.fail("这个数字已经抽过")
     this.setData({ busy: true })
     try {
-      const data = await api.post(`/draws/${this.data.drawId}/pick`, { numbers: [number] })
-      this.applyCards(data.cards)
-      const done = data.state === "picked"
-      this.setData({ status: done ? "牌已抽齐，可以查看解析。" : "已揭晓一张，继续抽取下一张。" })
+      const data = await api.post(`/draws/${this.data.drawId}/pick`, { numbers: parsed.numbers })
+      if (data.state === "picked") {
+        this.revealAll(data.cards || [])
+        this.setData({ status: "牌已抽齐，可以查看解析。", number: "", confirmedNumbers: [] })
+        return
+      }
+      const numbers = data.numbers || []
+      this.holdBacks(data.picked_count || numbers.length)
+      const left = (data.total || this.data.slots.length) - numbers.length
+      this.setData({
+        number: "",
+        confirmedNumbers: numbers,
+        status: `已确认 ${numbers.join("、")}，还差 ${left} 张。抽齐后一起翻开。`,
+      })
     } catch (error) {
       api.fail(error.message)
     } finally {
       this.setData({ busy: false })
     }
   },
-  applyCards(cards) {
-    const prev = this.data.slots
-    let revealIndex = -1
-    const slots = prev.map((slot, index) => {
+  holdBacks(count) {
+    const slots = this.data.slots.map((slot, index) => {
+      if (index >= count) return { ...slot, card: null, flipped: false, turning: false, named: false, landing: false }
+      return {
+        ...slot,
+        card: { card_id: "", name: "", orientation: "upright", image: "", label: "" },
+        flipped: false,
+        turning: false,
+        named: false,
+        landing: false,
+      }
+    })
+    this.commitSlots(slots, { number: "" })
+  },
+  revealAll(cards) {
+    const slots = this.data.slots.map((slot, index) => {
       const card = cards[index]
       if (!card) return { ...slot, card: null, flipped: false, turning: false, named: false, landing: false }
-      const isNew = !slot.card
-      if (isNew) revealIndex = index
       return {
         ...slot,
         card: {
@@ -328,17 +371,33 @@ Page({
           name: card.name,
           orientation: card.orientation,
           image: api.media(card.image),
-          label: slot.card ? slot.card.label || "" : "",
+          label: "",
         },
-        flipped: isNew ? false : slot.flipped !== false,
-        turning: isNew ? false : !!slot.turning,
-        named: isNew ? false : !!slot.named,
-        landing: isNew ? false : !!slot.landing,
+        flipped: false,
+        turning: false,
+        named: false,
+        landing: false,
       }
     })
-    this._revealHold = revealIndex >= 0 && slots.every((slot) => slot.card)
-    this.commitSlots(slots, { number: "", holdComplete: this._revealHold })
-    if (revealIndex >= 0) this.playFlip(revealIndex)
+    this.commitSlots(slots, { number: "", holdComplete: true })
+    this.playFlipAll()
+  },
+  playFlipAll() {
+    const token = (this._flipAllToken || 0) + 1
+    this._flipAllToken = token
+    const alive = () => this._flipAllToken === token
+    this.later(50, () => {
+      if (!alive()) return
+      const slots = this.data.slots.map((slot) => (slot.card ? { ...slot, flipped: true, turning: true } : slot))
+      this.setData({ slots })
+    })
+    this.later(630, () => {
+      if (!alive()) return
+      const slots = this.data.slots.map((slot) =>
+        slot.card ? { ...slot, flipped: true, named: true, turning: false } : slot
+      )
+      this.setData({ slots, complete: true })
+    })
   },
   setSlotFlags(index, flags) {
     const current = this.data.slots[index]
@@ -351,24 +410,6 @@ Page({
     this._flipTimers = this._flipTimers || []
     this._flipTimers.push(timer)
     return timer
-  },
-  playFlip(index) {
-    this._flipTokens = this._flipTokens || {}
-    const token = (this._flipTokens[index] || 0) + 1
-    this._flipTokens[index] = token
-    const run = (ms, fn) => {
-      this.later(ms, () => {
-        if (!this._flipTokens || this._flipTokens[index] !== token) return
-        fn()
-      })
-    }
-    run(50, () => this.setSlotFlags(index, { flipped: true, turning: true }))
-    run(630, () => {
-      const slots = this.data.slots.map((slot, i) => (i === index ? { ...slot, named: true, turning: false } : slot))
-      const done = this._revealHold
-      this._revealHold = false
-      this.setData(done ? { slots, complete: true } : { slots })
-    })
   },
   onSlot(e) {
     const index = Number(e.currentTarget.dataset.index)

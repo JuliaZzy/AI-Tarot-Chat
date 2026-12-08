@@ -1,3 +1,6 @@
+import pytest
+
+
 async def _picked(client, count=1):
     spread_id = "single_card" if count == 1 else "three_card_time"
     created = await client.post("/draws", json={"question": "今天注意什么", "spread_id": spread_id})
@@ -36,15 +39,19 @@ async def test_incremental_pick_and_card_search(client):
     assert first.status_code == 200, first.text
     assert first.json()["state"] == "picking"
     assert first.json()["picked_count"] == 1
-    assert len(first.json()["cards"]) == 1
+    assert first.json()["numbers"] == [8]
+    assert "cards" not in first.json()
     assert (await client.post(f"/draws/{draw_id}/shuffle")).status_code == 409
     duplicate = await client.post(f"/draws/{draw_id}/pick", json={"numbers": [8]})
     assert duplicate.status_code == 400
-    assert (await client.post(f"/draws/{draw_id}/pick", json={"numbers": [9]})).status_code == 200
-    done = await client.post(f"/draws/{draw_id}/pick", json={"numbers": [10]})
+    overflow = await client.post(f"/draws/{draw_id}/pick", json={"numbers": [9, 10, 11]})
+    assert overflow.status_code == 400
+    done = await client.post(f"/draws/{draw_id}/pick", json={"numbers": [9, 10]})
     assert done.status_code == 200, done.text
     assert done.json()["state"] == "picked"
     assert len(done.json()["cards"]) == 3
+    assert done.json()["cards"][0]["name"]
+    assert done.json()["cards"][0]["image"].startswith("/cards/")
     history = await client.get("/history/draws")
     assert history.json()["draws"][0]["id"] == draw_id
 
@@ -103,13 +110,28 @@ async def test_login_and_spreads(client):
     spreads = await client.get("/spreads")
     ids = {item["id"] for item in spreads.json()["spreads"]}
     assert {"single_card", "horseshoe", "celtic_cross", "year_ahead"} <= ids
-    login = await client.post("/auth/login", json={"username": "local", "password": "local"})
-    assert login.status_code == 200
-    token = login.json()["access_token"]
-    me = await client.get("/history/draws", headers={"Authorization": f"Bearer {token}"})
+    again = await client.post("/auth/wechat", json={"code": "tester"})
+    assert again.status_code == 200
+    assert again.json()["access_token"]
+    me = await client.get("/history/draws")
     assert me.status_code == 200
+    saved = client.headers.pop("authorization")
+    missing = await client.get("/history/draws")
+    client.headers["authorization"] = saved
+    assert missing.status_code == 401
     bad = await client.get("/history/draws", headers={"Authorization": "Bearer not-a-token"})
     assert bad.status_code == 401
+
+
+async def test_wechat_secret_required(monkeypatch):
+    from app.core.config import get_settings
+    from app.core.wechat import exchange_code
+    from app.domain.errors import AppError
+
+    monkeypatch.setattr(get_settings(), "wechat_app_secret", "")
+    with pytest.raises(AppError) as caught:
+        await exchange_code("code")
+    assert caught.value.status == 500
 
 
 async def test_reading_stream_and_recommend(client, runtime):
@@ -138,3 +160,43 @@ async def test_reading_stream_and_recommend(client, runtime):
     assert resumed.status_code == 200, resumed.text
     assert resumed.json()["status"] == "ok"
     assert resumed.json()["recommendations"]
+
+
+async def test_pick_follows_confirmed_number_order():
+    import json
+
+    from app.core.store import MemoryStore
+    from app.domain.cards import CARDS
+    from app.domain.draw_session import DrawSession
+    from app.domain.errors import DrawError
+
+    store = MemoryStore()
+    session = DrawSession(store)
+    created = await session.create(
+        user_id="u",
+        session_id="s",
+        spread_id="three_card_time",
+        question="接下来会怎样",
+        intent=None,
+    )
+    draw_id = created["draw_id"]
+    raw = json.loads(await store.get(f"draw:{draw_id}"))
+    ids = list(CARDS)
+    raw["deck"] = [{"card_id": card_id, "orientation": "upright"} for card_id in ids]
+    raw["state"] = "shuffled"
+    await store.set(f"draw:{draw_id}", json.dumps(raw), 60)
+
+    partial = await session.pick(draw_id, "u", [3])
+    assert partial["state"] == "picking"
+    assert partial["used_numbers"] == [3]
+    assert partial["cards"][0]["card_id"] == ids[2]
+    assert partial["cards"][0]["position"] == "past"
+
+    done = await session.pick(draw_id, "u", [1, 2])
+    assert done["state"] == "picked"
+    assert [card["position"] for card in done["cards"]] == ["past", "present", "future"]
+    assert [card["card_id"] for card in done["cards"]] == [ids[2], ids[0], ids[1]]
+    assert "deck" not in done
+
+    with pytest.raises(DrawError):
+        await session.pick(draw_id, "u", [4])
