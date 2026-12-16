@@ -1,0 +1,42 @@
+<view class="page">
+  <nav-bar title="{{name || '牌面'}}" show-back="{{true}}" />
+  <view class="flow {{motion}}">
+    <view wx:if="{{loadError}}" class="pending">
+      <text>{{loadError}}</text>
+      <button class="btn-secondary retry" hover-class="pressed" bindtap="load">重试</button>
+    </view>
+    <view wx:elif="{{!ready}}" class="pending">
+      <ritual-wait label="正在展开牌面" />
+    </view>
+    <block wx:else>
+      <view class="head">
+        <view class="head-copy">
+          <text class="title serif">{{name}}</text>
+          <text class="sub">{{nameEn}} · {{count}} 张</text>
+        </view>
+        <view class="check {{using ? 'on' : ''}}" catchtap="choose" hover-class="held" hover-stay-time="70">
+          <view class="check-box">
+            <text wx:if="{{using}}" class="tick">✓</text>
+          </view>
+          <text class="check-label">{{using ? '使用中' : '选用'}}</text>
+        </view>
+      </view>
+      <view wx:for="{{groups}}" wx:key="id" class="group">
+        <text class="kicker">{{item.title}}</text>
+        <view class="grid">
+          <view wx:for="{{item.cards}}" wx:for-item="card" wx:key="id" class="cell">
+            <view class="plate">
+              <card-face src="{{card.src}}" name="{{card.name}}" bare="{{true}}" />
+              <view class="corn tl"></view>
+              <view class="corn tr"></view>
+              <view class="corn bl"></view>
+              <view class="corn br"></view>
+            </view>
+            <text class="cell-name">{{card.name}}</text>
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+  <veil />
+</view>

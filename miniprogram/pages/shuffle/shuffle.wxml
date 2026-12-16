@@ -1,0 +1,36 @@
+<view class="page">
+  <nav-bar title="{{spreadName || '洗牌'}}" show-back="{{true}}" />
+  <view class="flow {{motion}}">
+    <view wx:if="{{loadError}}" class="pending">
+      <text>{{loadError}}</text>
+      <button class="btn-secondary retry" hover-class="pressed" bindtap="bootstrap">重试</button>
+      <view class="offline" hover-class="pressed" bindtap="enterOffline">手边有实体牌，直接录入</view>
+    </view>
+    <view wx:elif="{{!ready}}" class="pending">
+      <ritual-wait label="牌正在就位" />
+    </view>
+    <block wx:else>
+      <view class="intro">
+        <text class="kicker mono">洗牌 · 切牌</text>
+        <text class="title serif">把问题揉进牌里</text>
+        <text class="lead">洗牌不限次数。一切牌，牌序即定，不能再洗。</text>
+      </view>
+      <view class="stage">
+        <view class="deck {{deckPose}}">
+          <view class="deck-edge"></view>
+          <view class="deck-card c1"><card-back /></view>
+          <view class="deck-card c2"><card-back /></view>
+          <view class="deck-card c3"><card-back /></view>
+          <view class="deck-card c4"><card-back /></view>
+        </view>
+      </view>
+      <text wx:if="{{note}}" class="note">{{note}}</text>
+      <view class="pair">
+        <button class="btn-secondary" hover-class="pressed" disabled="{{shuffling || leaving}}" bindtap="shuffle">{{shuffling ? '洗牌中…' : '↻ 洗牌'}}</button>
+        <button class="btn-primary" hover-class="pressed" disabled="{{busy || shuffling || !shuffled || leaving}}" bindtap="cut">✂ 切牌</button>
+      </view>
+      <view class="offline" hover-class="pressed" bindtap="enterOffline">手边有实体牌，直接录入</view>
+    </block>
+  </view>
+  <veil />
+</view>

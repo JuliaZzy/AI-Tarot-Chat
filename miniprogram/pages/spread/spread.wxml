@@ -1,0 +1,46 @@
+<view class="page">
+  <nav-bar title="选择牌阵" show-back="{{true}}" />
+  <view class="flow {{motion}}">
+    <view wx:if="{{loadError}}" class="pending">
+      <text>{{loadError}}</text>
+      <button class="btn-secondary retry" hover-class="pressed" bindtap="bootstrap">重试</button>
+    </view>
+    <view wx:elif="{{!ready}}" class="pending">
+      <ritual-wait label="正在展开牌阵" />
+    </view>
+    <block wx:else>
+      <view class="head">
+        <text class="kicker mono">AI 推荐 · {{cards.length}} 副</text>
+        <text class="title serif">选一副牌阵</text>
+      </view>
+      <view class="list">
+        <view
+          wx:for="{{cards}}"
+          wx:key="id"
+          class="spread-card"
+          hover-class="down"
+          data-id="{{item.id}}"
+          bindtap="pick"
+        >
+          <view class="card-top">
+            <text class="card-name serif">{{item.name}}</text>
+            <text class="count mono">抽 {{item.count}} 张</text>
+          </view>
+          <text wx:if="{{item.tag}}" class="tag">{{item.tag}}</text>
+          <text class="reason">{{item.reason}}</text>
+          <view class="positions">
+            <view wx:for="{{item.positions}}" wx:for-item="pos" wx:key="index" class="pos">
+              <text class="pos-index mono">{{pos.index}}</text>
+              <view class="pos-copy">
+                <text class="pos-name">{{pos.name}}</text>
+                <text class="pos-hint">{{pos.hint}}</text>
+              </view>
+            </view>
+          </view>
+          <text class="enter">用这副牌阵  ›</text>
+        </view>
+      </view>
+    </block>
+  </view>
+  <veil />
+</view>

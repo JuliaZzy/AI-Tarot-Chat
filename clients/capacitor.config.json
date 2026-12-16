@@ -1,0 +1,12 @@
+{
+  "appId": "com.arcanaceladon.tarot",
+  "appName": "秘境塔罗",
+  "webDir": "dist/build/h5",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0f1413",
+    "allowMixedContent": true
+  }
+}

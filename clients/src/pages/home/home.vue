@@ -1,0 +1,987 @@
+<!-- Generated from miniprogram/pages/home/home; edit the source and run npm run sync. -->
+<template>
+<view class="page" @touchstart="primeMusic">
+  <nav-bar :brand="(true)" />
+  <view :class="&quot;flow &quot; + (motion)">
+  <view class="flow-before"></view>
+  <view class="hero">
+    <view class="intro">
+      <text class="kicker mono">ARCANA CELADON</text>
+      <text class="headline serif">于静谧星夜，聆听潜意识回响</text>
+      <text class="lead">闭目深呼吸，把此刻最想聊的事放在心上，轻触牌心点一盏灯</text>
+    </view>
+    <view class="stage">
+      <view class="back-wrap">
+        <card-back :quiet="(true)" />
+        <view class="ornament">
+          <view class="diamond outer"></view>
+          <view class="diamond inner"></view>
+          <text class="spark">✦</text>
+          <view class="tick tl"></view>
+          <view class="tick tr"></view>
+          <view class="tick bl"></view>
+          <view class="tick br"></view>
+          <view class="latin-row">
+            <view class="rule"></view>
+            <text class="latin mono">ARCANA</text>
+            <view class="rule"></view>
+          </view>
+        </view>
+        <view :class="&quot;ask-seal &quot; + (sealDown ? 'down' : '')" hover-class="down" hover-start-time="0" hover-stay-time="70" @touchstart="onSealDown" @touchend="onSealUp" @touchcancel="onSealUp" @tap="openAsk">
+          <view class="seal-ring"></view>
+          <text class="seal-latin top">A</text>
+          <text class="seal-latin right">U</text>
+          <text class="seal-latin bottom">D</text>
+          <text class="seal-latin left">I</text>
+          <text class="seal-zh ling">聆</text>
+          <text class="seal-zh ting">听</text>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="footer">支持线上随机抽牌 · 亦支持线下实体牌面录入解析</view>
+  <view class="flow-after"></view>
+  </view>
+  <tab-bar current="ask" />
+
+  <view :class="&quot;mask &quot; + (modalClosing ? 'closing' : '')" v-if="modal || modalClosing" @tap="closeModal">
+    <view class="dialog" @tap.stop="noop">
+      <view class="dialog-head">
+        <view class="dialog-copy">
+          <text class="kicker mono">{{step === 'clarify' ? 'STEP 02 · 补充说明' : 'STEP 01 · 问卜启示'}}</text>
+          <text class="dialog-title serif">{{step === 'clarify' ? '再告诉我一点' : step === 'crisis' ? '先停在这里' : '输入你想了解的内容'}}</text>
+          <text class="dialog-desc">{{step === 'clarify' ? clarifyQuestion : step === 'crisis' ? crisisMessage : '描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境'}}</text>
+        </view>
+        <view class="close" hover-class="pressed" @tap="closeModal">×</view>
+      </view>
+
+      <template v-if="step === 'ask'">
+        <view class="field">
+          <text class="field-label">你的困惑或问题</text>
+          <textarea class="area" maxlength="1000" :value="(question)" placeholder="例如：近期工作感到迷茫，未来三个月我的事业与副业发展会如何？" placeholder-class="ph" @input="onQuestion" />
+        </view>
+        <view class="ideas">
+          <text class="hint">灵感参考</text>
+          <view class="chips">
+            <view v-for="(item, index) in suggestions" :key="item.label" :class="&quot;chip &quot; + (selectedChip === index ? 'on' : '')" :data-index="(index)" hover-class="pressed" @tap="onChip">{{item.label}}</view>
+          </view>
+        </view>
+      </template>
+
+      <view class="field" v-if="step === 'clarify'">
+        <text class="field-label">你的补充</text>
+        <textarea class="area" maxlength="1000" :value="(clarifyAnswer)" placeholder="用一两句话说说你更想看的部分" placeholder-class="ph" @input="onClarify" />
+      </view>
+
+      <view class="dialog-actions" v-if="step !== 'crisis'">
+        <button class="btn-secondary" hover-class="pressed" @tap="openCatalog">选择牌阵</button>
+        <button class="btn-primary" hover-class="pressed" :disabled="(busy)" @tap="recommend">
+          <text>✦</text>
+          <text>{{step === 'clarify' ? '继续推荐' : 'AI 推荐牌阵'}}</text>
+        </button>
+      </view>
+    </view>
+  </view>
+  <view :class="&quot;sheet-mask &quot; + (catalogClosing ? 'closing' : '')" v-if="catalog || catalogClosing">
+    <view class="sheet-dim" @tap="closeCatalog" @touchmove.stop="noop"></view>
+    <view class="sheet" @tap.stop="noop">
+      <view class="sheet-head">
+        <view>
+          <text class="kicker mono">BY TOPIC</text>
+          <text class="sheet-title serif">选择牌阵</text>
+        </view>
+        <view class="close" hover-class="pressed" @tap="closeCatalog">×</view>
+      </view>
+      <view v-if="catalogError" class="catalog-pending">
+        <text>{{catalogError}}</text>
+        <button class="btn-secondary" hover-class="pressed" @tap="retryCatalog">重试</button>
+      </view>
+      <view v-else-if="catalogLoading || !groups.length" class="catalog-pending">
+        <ritual-wait compact label="正在展开牌阵" />
+      </view>
+      <scroll-view v-else class="catalog-scroll" scroll-y>
+        <view v-for="(item, index) in groups" :key="item.id" class="group">
+          <text class="group-label serif">{{item.label}}</text>
+          <view v-for="(spread, index) in item.spreads" :key="spread.id" class="pick" hover-class="down" :data-id="(spread.id)" @tap="pickSpread">
+            <view class="art">
+              <image v-if="spread.localSrc &amp;&amp; !spread.missing" class="art-img" :src="(spread.localSrc)" mode="aspectFit" :data-id="(spread.id)" @error="onArtError" />
+              <text v-else class="art-file mono">{{spread.file}}</text>
+            </view>
+            <view class="pick-copy">
+              <view class="pick-top">
+                <text class="pick-name serif">{{spread.name}}</text>
+                <text class="pick-count mono">{{spread.count}} 张</text>
+              </view>
+              <text class="pick-en">{{spread.nameEn}}</text>
+              <text class="pick-desc">{{spread.description}}</text>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+  <ritual-wait v-if="busy" cover label="正在推荐牌阵" />
+  <veil />
+</view>
+
+</template>
+<script>
+import { definePage } from '../../platform/legacy'
+import C0 from '../../components/nav-bar/nav-bar.vue'
+import C1 from '../../components/card-back/card-back.vue'
+import C2 from '../../components/tab-bar/tab-bar.vue'
+import C3 from '../../components/ritual-wait/ritual-wait.vue'
+import C4 from '../../components/veil/veil.vue'
+import api from "../../utils/api"
+import music from "../../utils/music"
+import { cached, localize } from "../../utils/images"
+
+const SUGGESTIONS = [
+  { label: "近期感情走向", text: "近期这段感情会如何发展，我需要注意什么？" },
+  { label: "事业与转型", text: "最近在考虑是否转换赛道，未来三个月我的主业与副业发展会如何？" },
+  { label: "二选一抉择", text: "我正在两个选择之间犹豫，哪一条更适合我现在的处境？" },
+]
+
+const CATEGORIES = [
+  { id: "relationship", label: "爱情" },
+  { id: "career", label: "事业" },
+  { id: "decision", label: "抉择" },
+  { id: "trend", label: "趋势" },
+  { id: "self", label: "自我" },
+  { id: "daily", label: "日常" },
+  { id: "general", label: "通用" },
+  { id: "long_term", label: "长期" },
+]
+
+function cardOf(spread) {
+  const image = api.media(spread.image || "")
+  return {
+    id: spread.id,
+    name: spread.name_zh,
+    nameEn: spread.name_en,
+    description: spread.description || "",
+    count: spread.card_count,
+    file: String(spread.image || "").split("/").pop(),
+    image,
+    localSrc: cached(image),
+    missing: !image,
+  }
+}
+
+function groupSpreads(spreads) {
+  const buckets = {}
+  CATEGORIES.forEach((item) => {
+    buckets[item.id] = []
+  })
+  const extra = []
+  spreads.forEach((spread) => {
+    const topic = (spread.topics && spread.topics[0]) || ""
+    const card = cardOf(spread)
+    if (buckets[topic]) buckets[topic].push(card)
+    else extra.push(card)
+  })
+  const groups = CATEGORIES
+    .map((item) => ({ id: item.id, label: item.label, spreads: buckets[item.id] }))
+    .filter((item) => item.spreads.length)
+  if (extra.length) groups.push({ id: "other", label: "其他", spreads: extra })
+  return groups
+}
+
+const definition = definePage({
+  data: {
+    suggestions: SUGGESTIONS,
+    selectedChip: -1,
+    question: "",
+    modal: false,
+    step: "ask",
+    recId: "",
+    clarifyQuestion: "",
+    clarifyAnswer: "",
+    crisisMessage: "",
+    busy: false,
+    modalClosing: false,
+    catalog: false,
+    catalogClosing: false,
+    catalogLoading: false,
+    catalogError: "",
+    groups: [],
+    motion: "page-enter",
+    sealDown: false,
+  },
+  primeMusic() {
+    music.start()
+  },
+  onSealDown() {
+    this.setData({ sealDown: true })
+  },
+  onSealUp() {
+    this.setData({ sealDown: false })
+  },
+  openAsk() {
+    if (this.data.modal || this.data.modalClosing) return
+    if (this._modalTimer) clearTimeout(this._modalTimer)
+    this.setData({ modal: true, modalClosing: false, step: "ask" })
+  },
+  closeModal() {
+    if (this.data.busy || this.data.modalClosing || !this.data.modal) return
+    this.setData({ modalClosing: true })
+    this._modalTimer = setTimeout(() => {
+      this.setData({ modal: false, modalClosing: false, step: "ask", recId: "", clarifyAnswer: "", crisisMessage: "" })
+    }, 680)
+  },
+  noop() {},
+  openCatalog() {
+    if (this.data.catalog || this.data.catalogClosing || this.data.step === "crisis") return
+    if (this._catalogTimer) clearTimeout(this._catalogTimer)
+    this.setData({ catalog: true, catalogClosing: false })
+    this.loadCatalog()
+  },
+  retryCatalog() {
+    if (this.data.catalogLoading) return
+    this.setData({ groups: [], catalogError: "" })
+    this.fetchCatalog()
+  },
+  loadCatalog() {
+    if (this.data.catalogLoading) return
+    if (this.data.groups.length) {
+      this.paintImages(this.data.groups)
+      return
+    }
+    this.fetchCatalog()
+  },
+  async fetchCatalog() {
+    this.setData({ catalogLoading: true, catalogError: "" })
+    try {
+      const data = await api.get("/spreads")
+      const groups = groupSpreads(data.spreads || [])
+      if (!groups.length) throw new Error("没有可展示的牌阵")
+      this.setData({ groups, catalogLoading: false })
+      this.paintImages(groups)
+    } catch (error) {
+      this.setData({ catalogLoading: false, catalogError: error.message || "牌阵加载失败" })
+    }
+  },
+  paintImages(groups) {
+    ;(groups || []).forEach((group, groupIndex) => {
+      group.spreads.forEach((spread, spreadIndex) => {
+        if (!spread.image || spread.localSrc || spread.missing) return
+        const hit = cached(spread.image)
+        if (hit) {
+          this.setData({ [`groups[${groupIndex}].spreads[${spreadIndex}].localSrc`]: hit })
+          return
+        }
+        localize(spread.image).then((localSrc) => {
+          this.setData({
+            [`groups[${groupIndex}].spreads[${spreadIndex}].localSrc`]: localSrc,
+            [`groups[${groupIndex}].spreads[${spreadIndex}].missing`]: false,
+          })
+        }).catch(() => {
+          this.setData({ [`groups[${groupIndex}].spreads[${spreadIndex}].missing`]: true })
+        })
+      })
+    })
+  },
+  onArtError(e) {
+    const id = e.currentTarget.dataset.id
+    const groups = this.data.groups || []
+    for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
+      const spreadIndex = groups[groupIndex].spreads.findIndex((item) => item.id === id)
+      if (spreadIndex < 0) continue
+      this.setData({
+        [`groups[${groupIndex}].spreads[${spreadIndex}].missing`]: true,
+        [`groups[${groupIndex}].spreads[${spreadIndex}].localSrc`]: "",
+      })
+      return
+    }
+  },
+  closeCatalog() {
+    if (this.data.catalogClosing || !this.data.catalog) return
+    this.setData({ catalogClosing: true })
+    this._catalogTimer = setTimeout(() => {
+      this.setData({ catalog: false, catalogClosing: false })
+    }, 560)
+  },
+  pickSpread(e) {
+    const id = e.currentTarget.dataset.id
+    let card = null
+    ;(this.data.groups || []).some((group) => {
+      card = group.spreads.find((item) => item.id === id) || null
+      return Boolean(card)
+    })
+    if (!card) return
+    const question = (this.data.question || "").trim()
+    if (!question) {
+      api.fail("请先写下想了解的内容")
+      this.closeCatalog()
+      return
+    }
+    getApp().globalData.ritual = {
+      question,
+      intent: null,
+      recommendations: [],
+      focus: question,
+      spreadId: card.id,
+      spreadName: card.name,
+      drawId: "",
+      sessionId: "",
+      cut: false,
+      significator: null,
+      drawSpent: false,
+      mode: "online",
+    }
+    if (this._catalogTimer) clearTimeout(this._catalogTimer)
+    if (this._modalTimer) clearTimeout(this._modalTimer)
+    this.setData({
+      catalog: false,
+      catalogClosing: false,
+      modal: false,
+      modalClosing: false,
+      step: "ask",
+      recId: "",
+      clarifyAnswer: "",
+    })
+    uni.navigateTo({ url: "/pages/shuffle/shuffle" })
+  },
+  onQuestion(e) {
+    this.setData({ question: e.detail.value, selectedChip: -1 })
+  },
+  onClarify(e) {
+    this.setData({ clarifyAnswer: e.detail.value })
+  },
+  onChip(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const item = SUGGESTIONS[index]
+    this.setData({ selectedChip: index, question: item.text })
+  },
+  async recommend() {
+    if (this.data.busy) return
+    const asking = this.data.step === "clarify"
+    const text = (asking ? this.data.clarifyAnswer : this.data.question).trim()
+    if (!text) {
+      api.fail(asking ? "请补充说明" : "请输入你想了解的内容")
+      return
+    }
+    this.setData({ busy: true })
+    try {
+      const data = asking
+        ? await api.post(`/spreads/recommend/${this.data.recId}/resume`, { answer: text })
+        : await api.post("/spreads/recommend", { question: text })
+      if (data.status === "need_clarification") {
+        this.setData({
+          step: "clarify",
+          clarifyQuestion: data.question,
+          recId: data.rec_id,
+          clarifyAnswer: "",
+        })
+        return
+      }
+      if (data.status === "crisis") {
+        this.setData({ step: "crisis", crisisMessage: data.message || "这个问题不适合用牌阵探讨。" })
+        return
+      }
+      const recommendations = data.recommendations || []
+      if (!recommendations.length) throw new Error("没有合适的牌阵，换个问法试试")
+      const question = this.data.question.trim()
+      getApp().globalData.ritual = {
+        question,
+        intent: data.intent || null,
+        recommendations,
+        focus: (data.focus || "").trim() || question,
+        spreadId: "",
+        spreadName: "",
+        drawId: "",
+        sessionId: "",
+        cut: false,
+        significator: null,
+        drawSpent: false,
+        mode: "online",
+      }
+      this.setData({ modal: false, step: "ask", recId: "", clarifyAnswer: "" })
+      uni.navigateTo({ url: "/pages/spread/spread" })
+    } catch (error) {
+      api.fail(error.message)
+    } finally {
+      this.setData({ busy: false })
+    }
+  },
+})
+
+definition.components = { "nav-bar": C0, "card-back": C1, "tab-bar": C2, "ritual-wait": C3, "veil": C4 }
+export default definition
+</script>
+<style scoped>
+.page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 40rpx calc(128rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.flow {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.flow-before,
+.flow-after {
+  flex-shrink: 1;
+  flex-basis: 0;
+  min-height: 0;
+}
+
+.flow-before {
+  flex-grow: 382;
+}
+
+.flow-after {
+  flex-grow: 618;
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 36rpx;
+  padding: 24rpx 0 8rpx;
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  text-align: center;
+}
+
+.headline {
+  font-size: 60rpx;
+  line-height: 72rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+.lead,
+.footer,
+.dialog-desc,
+.hint {
+  color: #c1c8c5;
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.lead {
+  max-width: 560rpx;
+}
+
+.footer,
+.hint {
+  color: #8b9290;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  text-align: center;
+}
+
+.footer {
+  margin-top: 28rpx;
+}
+
+.stage {
+  width: 100%;
+  padding: 32rpx;
+  border-radius: 32rpx;
+  border: 1px solid rgba(233, 193, 118, 0.3);
+  background: rgba(24, 29, 28, 0.6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32rpx;
+  box-sizing: border-box;
+}
+
+.back-wrap {
+  position: relative;
+  width: 352rpx;
+}
+
+.ornament {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.diamond {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  border-style: solid;
+  border-color: rgba(173, 205, 198, 0.72);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.diamond.outer {
+  width: 248rpx;
+  height: 248rpx;
+  border-width: 2rpx;
+}
+
+.diamond.inner {
+  width: 188rpx;
+  height: 188rpx;
+  border-width: 2rpx;
+  border-color: rgba(233, 193, 118, 0.55);
+}
+
+.spark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 16%;
+  text-align: center;
+  color: #e9c176;
+  font-size: 28rpx;
+  line-height: 1;
+}
+
+.tick {
+  position: absolute;
+  width: 22rpx;
+  height: 22rpx;
+  border-style: solid;
+  border-color: rgba(233, 193, 118, 0.7);
+}
+
+.tick.tl { top: 28rpx; left: 22rpx; border-width: 2rpx 0 0 2rpx; }
+.tick.tr { top: 28rpx; right: 22rpx; border-width: 2rpx 2rpx 0 0; }
+.tick.bl { bottom: 28rpx; left: 22rpx; border-width: 0 0 2rpx 2rpx; }
+.tick.br { bottom: 28rpx; right: 22rpx; border-width: 0 2rpx 2rpx 0; }
+
+.latin-row {
+  position: absolute;
+  left: 36rpx;
+  right: 36rpx;
+  bottom: 11%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+}
+
+.rule {
+  width: 28rpx;
+  height: 2rpx;
+  background: rgba(173, 205, 198, 0.65);
+}
+
+.latin {
+  color: #adcdc6;
+  font-size: 20rpx;
+  line-height: 1;
+  letter-spacing: 6rpx;
+}
+
+.ask-seal {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 46%;
+  width: 176rpx;
+  height: 176rpx;
+  margin-left: -88rpx;
+  margin-top: -88rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 36%, #f8e7c4 0%, #e7c48a 42%, #c49858 100%);
+  color: #4a3014;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  box-shadow:
+    0 12rpx 28rpx rgba(0, 0, 0, 0.28),
+    0 0 28rpx rgba(233, 193, 118, 0.28),
+    inset 0 0 0 7rpx rgba(255, 236, 200, 0.28),
+    inset 0 0 0 9rpx rgba(90, 58, 16, 0.34);
+  transform: scale(1);
+  transition: transform 560ms cubic-bezier(0.34, 1.2, 0.64, 1);
+}
+
+.ask-seal.down {
+  transform: scale(0.84);
+  transition: transform 160ms ease-out;
+}
+
+.seal-ring {
+  position: absolute;
+  top: 34rpx;
+  right: 34rpx;
+  bottom: 34rpx;
+  left: 34rpx;
+  border: 1rpx solid rgba(74, 48, 20, 0.38);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.seal-latin {
+  position: absolute;
+  font-family: Palatino, "Palatino Linotype", "Times New Roman", serif;
+  font-size: 18rpx;
+  line-height: 1;
+  font-weight: 600;
+  color: #4a3014;
+}
+
+.seal-latin.top { top: 10rpx; left: 50%; transform: translateX(-50%); }
+.seal-latin.right { top: 50%; right: 12rpx; transform: translateY(-50%); }
+.seal-latin.bottom { bottom: 10rpx; left: 50%; transform: translateX(-50%); }
+.seal-latin.left { top: 50%; left: 16rpx; transform: translateY(-50%); }
+
+.seal-zh {
+  position: absolute;
+  font-family: "SealSong", "Songti SC", "STSong", "Noto Serif SC", serif;
+  font-weight: 600;
+  line-height: 1;
+  color: #3a2410;
+}
+
+.seal-zh.ling {
+  top: 48rpx;
+  left: 44rpx;
+  font-size: 54rpx;
+}
+
+.seal-zh.ting {
+  right: 40rpx;
+  bottom: 42rpx;
+  font-size: 48rpx;
+}
+
+.mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  background: rgba(10, 15, 14, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx;
+  box-sizing: border-box;
+}
+
+.dialog {
+  width: 100%;
+  background: #262b2a;
+  border: 1px solid rgba(233, 193, 118, 0.4);
+  border-radius: 32rpx;
+  padding: 36rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 28rpx;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.dialog-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  flex: 1;
+}
+
+.dialog-title {
+  color: #e9c176;
+  font-size: 48rpx;
+  line-height: 60rpx;
+  font-weight: 600;
+}
+
+.close {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 999rpx;
+  border: 1px solid rgba(65, 72, 70, 0.9);
+  background: #1c2120;
+  color: #c1c8c5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 36rpx;
+  flex-shrink: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.field-label {
+  font-weight: 600;
+}
+
+.area {
+  width: 100%;
+  height: 200rpx;
+  box-sizing: border-box;
+  background: #0a0f0e;
+  border: 1px solid #414846;
+  border-radius: 20rpx;
+  padding: 24rpx;
+  color: #dfe3e1;
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.ideas {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.chip {
+  padding: 8rpx 24rpx;
+  border-radius: 999rpx;
+  background: #1c2120;
+  border: 1px solid rgba(65, 72, 70, 0.9);
+  color: #c1c8c5;
+  font-size: 24rpx;
+  line-height: 36rpx;
+}
+
+.chip.on {
+  background: #1d3b36;
+  border-color: rgba(233, 193, 118, 0.7);
+  color: #e9c176;
+}
+
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1px solid rgba(65, 72, 70, 0.55);
+}
+
+.sheet-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet-dim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(10, 15, 14, 0.55);
+  animation: veil-in 680ms cubic-bezier(0.4, 0, 0.15, 1);
+}
+
+.sheet-mask.closing .sheet-dim {
+  animation: fade-out 560ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.sheet {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-height: 86vh;
+  background: #262b2a;
+  border-top: 1px solid rgba(233, 193, 118, 0.4);
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 28rpx 32rpx calc(28rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  animation: sheet-in 680ms cubic-bezier(0.4, 0, 0.15, 1);
+}
+
+.sheet-mask.closing .sheet {
+  animation: sheet-out 560ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+@keyframes sheet-out {
+  from { transform: none; }
+  to { transform: translateY(100%); }
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.sheet-title {
+  display: block;
+  margin-top: 6rpx;
+  color: #e9c176;
+  font-size: 44rpx;
+  line-height: 56rpx;
+  font-weight: 600;
+}
+
+.catalog-pending {
+  min-height: 320rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24rpx;
+  color: #8b9290;
+  text-align: center;
+}
+
+.catalog-scroll {
+  height: 68vh;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-bottom: 28rpx;
+}
+
+.group-label {
+  color: #e9c176;
+  font-size: 32rpx;
+  line-height: 44rpx;
+  font-weight: 600;
+}
+
+.pick {
+  display: flex;
+  gap: 20rpx;
+  padding: 20rpx;
+  background: #1c2120;
+  border: 1px solid rgba(233, 193, 118, 0.28);
+  border-radius: 24rpx;
+  box-sizing: border-box;
+}
+
+.pick.down {
+  opacity: 0.86;
+}
+
+.art {
+  width: 168rpx;
+  height: 168rpx;
+  flex-shrink: 0;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: #0a0f0e;
+  border: 1px solid rgba(65, 72, 70, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.art-img {
+  width: 100%;
+  height: 100%;
+}
+
+.art-file {
+  padding: 12rpx;
+  color: #8b9290;
+  font-size: 20rpx;
+  line-height: 28rpx;
+  text-align: center;
+  word-break: break-all;
+}
+
+.pick-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.pick-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.pick-name {
+  flex: 1;
+  color: #e9c176;
+  font-size: 34rpx;
+  line-height: 44rpx;
+  font-weight: 600;
+}
+
+.pick-count {
+  flex-shrink: 0;
+  margin-top: 4rpx;
+  color: #adcdc6;
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+
+.pick-en {
+  color: #adcdc6;
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+
+.pick-desc {
+  color: #c1c8c5;
+  font-size: 24rpx;
+  line-height: 36rpx;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-seal,
+  .sheet,
+  .sheet-dim,
+  .sheet-mask.closing .sheet,
+  .sheet-mask.closing .sheet-dim {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+</style>

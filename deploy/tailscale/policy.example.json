@@ -1,0 +1,13 @@
+{
+  "tagOwners": {
+    "tag:tarot-db": ["autogroup:admin"],
+    "tag:tarot-cloud": ["autogroup:admin"]
+  },
+  "grants": [
+    {
+      "src": ["tag:tarot-cloud"],
+      "dst": ["tag:tarot-db"],
+      "ip": ["tcp:5432", "tcp:6379"]
+    }
+  ]
+}

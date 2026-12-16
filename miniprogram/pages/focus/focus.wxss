@@ -1,0 +1,97 @@
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.flow {
+  min-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  padding: 16rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.title {
+  display: block;
+  margin-top: 12rpx;
+  color: #e9c176;
+  font-size: 52rpx;
+  line-height: 64rpx;
+  font-weight: 600;
+}
+
+.mantra {
+  margin-top: 48rpx;
+  padding: 56rpx 36rpx 48rpx;
+  border-radius: 28rpx;
+  border: 1px solid rgba(233, 193, 118, 0.45);
+  background: radial-gradient(circle at 50% 0%, rgba(29, 59, 54, 0.9), rgba(16, 22, 21, 0.96) 70%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24rpx;
+  text-align: center;
+}
+
+.mark {
+  color: #e9c176;
+  font-size: 28rpx;
+  line-height: 1;
+}
+
+.mantra-text {
+  color: #f3dcaf;
+  font-size: 44rpx;
+  line-height: 64rpx;
+  font-weight: 600;
+}
+
+.oracle {
+  display: block;
+  margin-top: 36rpx;
+  color: #c1c8c5;
+  font-size: 28rpx;
+  line-height: 46rpx;
+  text-align: center;
+}
+
+.grow {
+  flex: 1;
+  min-height: 48rpx;
+}
+
+.count-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  margin-bottom: 28rpx;
+}
+
+.count {
+  color: #e9c176;
+  font-size: 112rpx;
+  line-height: 1;
+  font-weight: 600;
+}
+
+.count-label {
+  color: #8b9290;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  letter-spacing: 2rpx;
+}
+
+.track {
+  height: 6rpx;
+  border-radius: 999rpx;
+  background: rgba(65, 72, 70, 0.9);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #adcdc6, #e9c176);
+  transition: width 480ms linear;
+}

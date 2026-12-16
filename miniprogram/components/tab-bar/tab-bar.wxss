@@ -1,0 +1,45 @@
+.dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  background: rgba(15, 20, 19, 0.98);
+  border-top: 1px solid rgba(233, 193, 118, 0.28);
+  padding: 10rpx 8rpx calc(10rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2rpx;
+  padding: 8rpx 0 6rpx;
+  color: #8b9290;
+}
+
+.item.on {
+  color: #e9c176;
+}
+
+.mark {
+  font-size: 22rpx;
+  line-height: 28rpx;
+}
+
+.label {
+  font-size: 24rpx;
+  line-height: 34rpx;
+  letter-spacing: 4rpx;
+}
+
+.item.on .label {
+  font-weight: 600;
+}
+
+.pressed {
+  opacity: 0.72;
+}

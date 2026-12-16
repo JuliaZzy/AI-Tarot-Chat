@@ -1,0 +1,16 @@
+{
+  "miniprogramRoot": "./",
+  "projectname": "arcana-celadon",
+  "description": "秘境塔罗",
+  "appid": "touristappid",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.7.0",
+  "condition": {}
+}

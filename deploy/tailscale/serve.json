@@ -1,0 +1,6 @@
+{
+  "TCP": {
+    "5432": { "TCPForward": "postgres:5432" },
+    "6379": { "TCPForward": "redis:6379" }
+  }
+}

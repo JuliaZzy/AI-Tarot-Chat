@@ -1,0 +1,21 @@
+<view class="page">
+  <nav-bar title="默念" show-back="{{true}}" />
+  <view class="flow {{motion}}">
+    <text class="kicker mono">与牌对齐</text>
+    <text class="title serif">把这句话默念三遍</text>
+    <view class="mantra">
+      <text class="mark">✦</text>
+      <text class="mantra-text serif">{{focus}}</text>
+    </view>
+    <text class="oracle">{{line}}</text>
+    <view class="grow"></view>
+    <view class="count-wrap">
+      <text class="count serif">{{left}}</text>
+      <text class="count-label">秒后抽牌</text>
+    </view>
+    <view class="track">
+      <view class="fill" style="width: {{bar}}%;"></view>
+    </view>
+  </view>
+  <veil />
+</view>

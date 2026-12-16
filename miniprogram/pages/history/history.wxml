@@ -1,0 +1,16 @@
+<view class="page">
+  <nav-bar title="旧录" />
+  <view wx:if="{{loading}}" class="empty">
+    <ritual-wait label="正在翻开旧录" />
+  </view>
+  <view wx:elif="{{!draws.length}}" class="empty">旧录还是空的。去问卜，轻触牌背开始一次。</view>
+  <view wx:else class="list">
+    <view wx:for="{{draws}}" wx:key="id" class="record" hover-class="pressed" data-id="{{item.id}}" bindtap="open">
+      <text class="question">“{{item.question}}”</text>
+      <text class="brief">{{item.when}} · {{item.spread_name}} · {{item.brief}}</text>
+    </view>
+  </view>
+  <tab-bar current="archive" />
+  <ritual-wait wx:if="{{waitLabel}}" cover label="{{waitLabel}}" />
+  <veil />
+</view>

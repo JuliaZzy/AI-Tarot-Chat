@@ -1,0 +1,46 @@
+.page {
+  min-height: 100vh;
+  padding: 12rpx 40rpx calc(140rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.empty {
+  margin-top: 120rpx;
+  color: #8b9290;
+  text-align: center;
+  line-height: 44rpx;
+}
+
+.record {
+  background: #181d1c;
+  border: 1px solid rgba(65, 72, 70, 0.85);
+  border-radius: 8rpx;
+  padding: 20rpx 22rpx;
+  margin-bottom: 16rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.brief {
+  color: #8b9290;
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+
+.question,
+.brief {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.brief {
+  -webkit-line-clamp: 1;
+}
+
+.question {
+  font-size: 28rpx;
+  line-height: 40rpx;
+}

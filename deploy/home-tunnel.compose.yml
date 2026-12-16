@@ -1,0 +1,38 @@
+# Run together with the root docker-compose.yml; Compose >= 2.24.4 is required.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:5433:5432"
+    restart: unless-stopped
+  redis:
+    ports: !override
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - home_redis_data:/data
+    restart: unless-stopped
+  db-tunnel:
+    image: tailscale/tailscale:v1.106.5
+    hostname: tarot-home-db
+    environment:
+      TS_AUTHKEY: ${HOME_TS_AUTHKEY:?Set HOME_TS_AUTHKEY in .env.home-tunnel.local}
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: tarot-home-db
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_EXTRA_ARGS: --advertise-tags=tag:tarot-db
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - home_tailscale_state:/var/lib/tailscale
+      - ./deploy/tailscale:/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  home_redis_data: {}
+  home_tailscale_state: {}

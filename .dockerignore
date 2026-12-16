@@ -1,0 +1,15 @@
+.venv
+.venv-ocr
+**/__pycache__
+.git
+tests
+*.db
+.env
+.env.*
+**/*.local
+.pytest_cache
+**/node_modules
+clients/android
+clients/dist
+clients/artifacts
+clients/.env*

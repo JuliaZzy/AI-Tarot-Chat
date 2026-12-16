@@ -1,0 +1,24 @@
+{
+  "name": "Arcana Celadon",
+  "appid": "",
+  "versionName": "0.2.0",
+  "versionCode": "20",
+  "h5": {
+    "router": {
+      "mode": "hash",
+      "base": "./"
+    },
+    "title": "Arcana Celadon",
+    "template": "index.html"
+  },
+  "mp-toutiao": {
+    "appid": "",
+    "setting": {
+      "urlCheck": true
+    }
+  },
+  "vueVersion": "3",
+  "uniStatistics": {
+    "enable": false
+  }
+}

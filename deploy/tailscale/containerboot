@@ -1,0 +1,75 @@
+#!/bin/sh
+# Local stand-in for the official image entrypoint. The compose file still
+# passes the same TS_* variables and serve.json.
+set -eu
+
+state_dir="${TS_STATE_DIR:-/var/lib/tailscale}"
+socket=/var/run/tailscale/tailscaled.sock
+mkdir -p "$state_dir" /var/run/tailscale
+
+tun_arg=""
+netfilter_arg=""
+if [ "${TS_USERSPACE:-}" = "true" ]; then
+    tun_arg="--tun=userspace-networking"
+    netfilter_arg="--netfilter-mode=off"
+fi
+
+# shellcheck disable=SC2086
+tailscaled --statedir="$state_dir" --socket="$socket" $tun_arg &
+daemon_pid=$!
+trap 'kill "$daemon_pid" 2>/dev/null || true; wait "$daemon_pid" 2>/dev/null || true; exit 0' INT TERM
+
+attempt=0
+while [ ! -S "$socket" ]; do
+    kill -0 "$daemon_pid" || exit 1
+    attempt=$((attempt + 1))
+    [ "$attempt" -lt 60 ] || { echo "tailscaled startup timed out" >&2; exit 1; }
+    sleep 1
+done
+
+logged_in=0
+if tailscale --socket="$socket" status --json 2>/dev/null | grep -q '"BackendState":"Running"'; then
+    logged_in=1
+fi
+
+hostname_arg=""
+if [ -n "${TS_HOSTNAME:-}" ]; then
+    hostname_arg="--hostname=${TS_HOSTNAME}"
+fi
+dns_arg="--accept-dns=false"
+if [ "${TS_ACCEPT_DNS:-}" = "true" ]; then
+    dns_arg="--accept-dns=true"
+fi
+
+auth_arg=""
+keyfile=""
+# A one-time key is only needed before the node state exists.
+if [ -n "${TS_AUTHKEY:-}" ] && [ "$logged_in" -eq 0 ]; then
+    keyfile=/tmp/ts-authkey
+    umask 077
+    printf '%s' "$TS_AUTHKEY" > "$keyfile"
+    auth_arg="--auth-key=file:${keyfile}"
+fi
+unset TS_AUTHKEY || true
+
+# shellcheck disable=SC2086
+tailscale --socket="$socket" up \
+    --timeout=90s \
+    --reset \
+    $dns_arg \
+    $netfilter_arg \
+    $hostname_arg \
+    $auth_arg \
+    ${TS_EXTRA_ARGS:-}
+rm -f "$keyfile"
+
+if [ -n "${TS_SERVE_CONFIG:-}" ] && [ -f "$TS_SERVE_CONFIG" ]; then
+    sed -n 's/.*"\([0-9][0-9]*\)".*"TCPForward": *"\([^"]*\)".*/\1 \2/p' "$TS_SERVE_CONFIG" > /tmp/ts-serve-pairs
+    while read -r port target; do
+        [ -n "$port" ] || continue
+        tailscale --socket="$socket" serve --bg --yes --tcp "$port" "tcp://${target}"
+    done < /tmp/ts-serve-pairs
+    rm -f /tmp/ts-serve-pairs
+fi
+
+wait "$daemon_pid"

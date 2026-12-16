@@ -1,0 +1,14 @@
+<view class="dock">
+  <view
+    wx:for="{{tabs}}"
+    wx:key="key"
+    class="item {{current === item.key ? 'on' : ''}}"
+    data-key="{{item.key}}"
+    data-url="{{item.url}}"
+    hover-class="pressed"
+    bindtap="go"
+  >
+    <text class="mark">{{item.mark}}</text>
+    <text class="label serif">{{item.label}}</text>
+  </view>
+</view>

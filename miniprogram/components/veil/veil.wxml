@@ -1,0 +1,11 @@
+<view wx:if="{{shown}}" class="veil {{closing ? 'closing' : ''}}" catchtouchmove="noop">
+  <view class="dim" bindtap="onDim"></view>
+  <view class="card">
+    <text class="title">{{title}}</text>
+    <text class="content">{{content}}</text>
+    <view class="actions">
+      <view wx:if="{{showCancel}}" class="act quiet" hover-class="pressed" bindtap="onCancel">{{cancelText}}</view>
+      <view class="act gold {{showCancel ? '' : 'solo'}}" hover-class="pressed" bindtap="onConfirm">{{confirmText}}</view>
+    </view>
+  </view>
+</view>

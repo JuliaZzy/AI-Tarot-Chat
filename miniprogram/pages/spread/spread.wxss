@@ -1,0 +1,153 @@
+.page {
+  min-height: 100vh;
+  padding: 8rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.pending {
+  margin-top: 160rpx;
+  color: #8b9290;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.retry {
+  min-width: 200rpx;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 8rpx 4rpx 4rpx;
+}
+
+.title {
+  color: #e9c176;
+  font-size: 52rpx;
+  line-height: 64rpx;
+  font-weight: 600;
+}
+
+.list {
+  margin-top: 28rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.spread-card {
+  background: #1c2120;
+  border: 1px solid rgba(233, 193, 118, 0.32);
+  border-radius: 28rpx;
+  padding: 32rpx 28rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  box-sizing: border-box;
+  transition: transform 360ms cubic-bezier(0.4, 0, 0.15, 1);
+}
+
+.spread-card.down {
+  transform: scale(0.98);
+}
+
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.card-name {
+  flex: 1;
+  color: #e9c176;
+  font-size: 44rpx;
+  line-height: 56rpx;
+  font-weight: 600;
+}
+
+.count {
+  flex-shrink: 0;
+  margin-top: 8rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  border: 1px solid rgba(233, 193, 118, 0.45);
+  color: #e9c176;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  letter-spacing: 1rpx;
+}
+
+.tag {
+  align-self: flex-start;
+  color: #adcdc6;
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+
+.reason {
+  color: #dfe3e1;
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.positions {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4rpx;
+}
+
+.pos {
+  display: flex;
+  gap: 16rpx;
+  padding: 16rpx 0;
+  border-top: 1px solid rgba(65, 72, 70, 0.55);
+}
+
+.pos-index {
+  width: 48rpx;
+  flex-shrink: 0;
+  color: #e9c176;
+  font-size: 22rpx;
+  line-height: 36rpx;
+  padding-top: 2rpx;
+}
+
+.pos-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.pos-name {
+  font-size: 28rpx;
+  line-height: 40rpx;
+  font-weight: 600;
+}
+
+.pos-hint {
+  color: #8b9290;
+  font-size: 24rpx;
+  line-height: 36rpx;
+}
+
+.enter {
+  align-self: flex-end;
+  color: #e9c176;
+  font-size: 26rpx;
+  line-height: 40rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spread-card {
+    transition: none !important;
+  }
+}

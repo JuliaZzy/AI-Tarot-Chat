@@ -1,0 +1,7 @@
+{
+  "name": "tarot",
+  "private": true,
+  "scripts": {
+    "dev": "powershell -NoProfile -File deploy/start-backend.ps1"
+  }
+}
