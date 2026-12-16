@@ -10,7 +10,15 @@
 npm run dev
 ```
 
-这条命令会启动 PostgreSQL 和 Redis，安装依赖，然后把接口开在 `0.0.0.0:8000`，手机可以用局域网地址访问。Ctrl+C 只停接口，数据库继续运行。已经配置本机数据库隧道时，会一并带上连接器。
+在 Mac 上，这条命令启动本机 PostgreSQL 和 Redis，安装依赖，然后把接口开在 `0.0.0.0:8000`。它不启动 Tailscale，也不下载隧道镜像。Ctrl+C 只停接口，数据库继续运行。
+
+Windows 主机上的数据库和隧道单独启动：
+
+```powershell
+npm run db
+```
+
+这条命令只在 Windows 上执行，会启动 PostgreSQL、Redis 和 `db-tunnel`。云托管连的是这台主机。Mac 上执行会直接退出。Windows 上的 `npm run dev` 只启动接口，数据库要先用 `npm run db` 开好。
 
 产品界面是微信小程序，用微信开发者工具打开本项目目录；开发时在「详情 → 本地设置」勾选不校验合法域名。接口地址写在 `miniprogram/config.js`。小程序启动时 `wx.login`，后端用 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 换成 openid 并签发 JWT。AppSecret 写在 `.env`，不要放进小程序。
 

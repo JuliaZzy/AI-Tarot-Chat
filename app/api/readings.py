@@ -14,7 +14,7 @@ from app.db.models import User
 from app.domain.errors import AppError
 from app.llm.prompting import card_brief, resolve_cards
 from app.llm.tracing import graph_config
-from app.memory.repository import get_draw, get_reading
+from app.memory.repository import get_draw, get_reading, get_session
 from app.memory.service import summarize_turn
 from app.schemas.api import ReadingCompatIn, ReadingIn
 
@@ -168,6 +168,8 @@ async def read_draw(
     user: User = Depends(limited_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if await get_session(db, session_id, user.id) is None:
+        raise HTTPException(404, "会话不存在")
     question = body.question.strip()
     if body.draw_id is not None:
         draw = await get_draw(db, body.draw_id, user.id)
@@ -182,7 +184,14 @@ async def read_draw(
 
 
 @router.post("/sessions/{session_id}/followups")
-async def follow_up(session_id: uuid.UUID, body: ReadingIn, user: User = Depends(limited_user)):
+async def follow_up(
+    session_id: uuid.UUID,
+    body: ReadingIn,
+    user: User = Depends(limited_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if await get_session(db, session_id, user.id) is None:
+        raise HTTPException(404, "会话不存在")
     question = body.question.strip()
     if not question:
         raise HTTPException(400, "请输入问题")

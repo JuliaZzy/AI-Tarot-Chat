@@ -43,7 +43,7 @@ Copy-Item deploy/home-tunnel.env.example .env.home-tunnel.local
 执行：
 
 ```powershell
-powershell -NoProfile -File deploy/start-home-tunnel.ps1
+npm run db
 ```
 
 这只启动 `postgres`、`redis`、`db-tunnel`，不会启动本机 API 或 Langfuse。复用根目录 Compose 的现有 PG 数据卷，不执行删卷命令。首次会重新创建 PG/Redis 容器以修改监听地址，已有连接会断开；Redis 之前未持久化的内存缓存可能丢失，请在没有进行中牌局时执行。Redis 此后使用 AOF 和数据卷。
@@ -61,7 +61,7 @@ docker compose --env-file .env --env-file .env.home-tunnel.local -f docker-compo
 ## 4. 构建云端镜像并在电脑上先验通
 
 ```powershell
-docker build -f deploy/Dockerfile.tailscale -t tarot-cloud-tunnel:local .
+docker build -f Dockerfile.wechat -t tarot-cloud-tunnel:local .
 Copy-Item deploy/cloud-tunnel.env.example .env.cloud-tunnel.local
 ```
 
@@ -84,11 +84,11 @@ docker exec tarot-tunnel-check python /srv/deploy/check_databases.py
 
 ## 5. 部署微信云托管
 
-- 构建上下文选择仓库根目录，Dockerfile 路径填 `deploy/Dockerfile.tailscale`。若界面不能选路径，构建后推送镜像，再使用镜像部署。
+- 构建上下文选择仓库根目录，Dockerfile 路径填 `Dockerfile.wechat`。
 - 在云托管的环境变量/密钥设置中填写 `deploy/cloud-tunnel.env.example` 列出的值。不要把 `.env.cloud-tunnel.local` 上传到仓库。
 - 同时填写 `LLM_API_KEY`、`WECHAT_APP_ID`、`WECHAT_APP_SECRET`、随机 `JWT_SECRET`，其余 Qwen 配置参考 `.env.example`。
 - 端口设为 8000，`PORT=8000`，健康检查路径 `/healthz`；启动宽限建议先给 300 秒。测试期固定最多一个副本，按可用套餐设置最小副本数。
-- 存活检查如可配置 HTTP 路径，使用 `/livez`；就绪检查使用 `/healthz`。两个云端 Dockerfile 默认开启 `STARTUP_BACKGROUND=true`，HTTP 会先开始监听，数据库初始化在后台完成；初始化期间 `/healthz` 和业务接口返回 503，完成后才返回正常结果。`STARTUP_TIMEOUT_SECONDS=300` 限制初始化等待时间。仅 TCP 探测通过不能代替 `/healthz` 的就绪确认。
+- 存活检查如可配置 HTTP 路径，使用 `/livez`；就绪检查使用 `/healthz`。`Dockerfile.wechat` 默认开启 `STARTUP_BACKGROUND=true`，HTTP 会先开始监听，数据库初始化在后台完成；初始化期间 `/healthz` 和业务接口返回 503，完成后才返回正常结果。`STARTUP_TIMEOUT_SECONDS=300` 限制初始化等待时间。仅 TCP 探测通过不能代替 `/healthz` 的就绪确认。
 - 开启服务的公网出访，使 Tailscale 和 Qwen 能连外网；不需要为了此方案购买 NAT 网关或固定出口 IP。公网出访与小程序请求入口是两回事。
 - 容器不需要特权模式、TUN 设备或额外入站数据库端口，只公开应用 HTTP 端口。云端转发仅监听 loopback。
 - 部署后先看 `PostgreSQL: OK` / `Redis: OK` 和健康检查，再验证小程序登录、抽牌、解读。

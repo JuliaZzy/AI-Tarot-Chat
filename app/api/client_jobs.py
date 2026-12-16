@@ -53,7 +53,7 @@ async def start_job(body: JobIn, user: User = Depends(limited_user)):
                 elif body.operation == 'reading':
                     value = await readings.read_saved(payload, owner, db)
                 else:
-                    value = await readings.follow_up(body.resource_id, payload, owner)
+                    value = await readings.follow_up(body.resource_id, payload, owner, db)
                 result = {'status': 'done', 'result': value}
         except HTTPException as error:
             result = {'status': 'error', 'code': error.status_code, 'detail': error.detail}

@@ -2,6 +2,7 @@
   "name": "tarot",
   "private": true,
   "scripts": {
-    "dev": "powershell -NoProfile -File deploy/start-backend.ps1"
+    "dev": "node deploy/start-backend.js",
+    "db": "node deploy/start-home.js"
   }
 }

@@ -47,6 +47,9 @@ async def load_context(state: dict, config) -> dict:
     user_id = uuid.UUID(state["user_id"])
     session_id = uuid.UUID(state["session_id"])
     async with runtime.session_factory() as db:
+        session = await repo.get_session(db, session_id, user_id)
+        if session is None:
+            raise PromptError("会话不存在", 404)
         draw_payload = None
         prior_payload = None
         follow = bool(state.get("follow"))
@@ -69,8 +72,7 @@ async def load_context(state: dict, config) -> dict:
         facts = await _quiet("facts", repo.get_active_facts(db, user_id), [])
         long_term = await _quiet("long_term", repo.get_long_term(db, user_id), [])
         history = await _quiet("history", repo.get_recent_messages(db, session_id), [])
-        session = await db.get(repo.ChatSession, session_id)
-        stored_summary = session.summary if session is not None else None
+        stored_summary = session.summary
     summaries = await _quiet(
         "session_summaries",
         get_runtime().store.get_json(f"sess_sum:{state['session_id']}"),

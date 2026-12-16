@@ -193,7 +193,7 @@ export default definition
 
 .horn {
   position: relative;
-  width: 34rpx;
+  width: 40rpx;
   height: 28rpx;
 }
 
@@ -204,17 +204,18 @@ export default definition
   width: 8rpx;
   height: 12rpx;
   background: currentColor;
+  border-radius: 1rpx 0 0 1rpx;
 }
 
 .horn-cone {
   position: absolute;
-  left: 8rpx;
-  top: 2rpx;
+  left: 6rpx;
+  top: 0;
   width: 0;
-  height: 0;
+  height: 12rpx;
   border-style: solid;
-  border-width: 12rpx 0 12rpx 12rpx;
-  border-color: transparent transparent transparent currentColor;
+  border-width: 8rpx 16rpx 8rpx 0;
+  border-color: transparent currentColor transparent transparent;
 }
 
 .horn-wave {
@@ -226,27 +227,29 @@ export default definition
 }
 
 .horn-wave.near {
-  width: 8rpx;
-  height: 14rpx;
-  right: 4rpx;
-  top: 7rpx;
+  width: 6rpx;
+  height: 12rpx;
+  right: 8rpx;
+  top: 8rpx;
 }
 
 .horn-wave.far {
-  width: 12rpx;
-  height: 22rpx;
+  width: 8rpx;
+  height: 20rpx;
   right: 0;
-  top: 3rpx;
+  top: 4rpx;
 }
 
 .horn-slash {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 13rpx;
-  height: 2rpx;
-  background: #8b9290;
-  transform: rotate(-32deg);
+  right: 2rpx;
+  top: 2rpx;
+  width: 2rpx;
+  height: 24rpx;
+  background: currentColor;
+  border-radius: 2rpx;
+  transform: rotate(32deg);
+  transform-origin: center;
 }
 
 .pressed {
