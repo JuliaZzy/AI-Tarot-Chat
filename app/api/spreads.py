@@ -11,6 +11,7 @@ from app.core.deps import current_user, limited_user
 from app.core.runtime import get_runtime
 from app.db.models import User
 from app.domain.spreads import SPREADS
+from app.domain.stamp import stamp
 from app.llm.tracing import graph_config
 from app.schemas.api import RecommendIn, ResumeIn
 
@@ -20,9 +21,18 @@ _IMAGE_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\.jpe?g")
 _IMAGE_ROOT = Path(__file__).resolve().parents[2] / "assets" / "spread"
 
 
+def _public_spreads() -> list[dict]:
+    return [spread.public() for spread in SPREADS.values()]
+
+
+@router.get("/revision")
+async def spreads_revision():
+    return {"revision": stamp(_public_spreads())}
+
+
 @router.get("")
 async def list_spreads():
-    return {"spreads": [spread.public() for spread in SPREADS.values()]}
+    return {"spreads": _public_spreads()}
 
 
 @router.get("/images/{name}")

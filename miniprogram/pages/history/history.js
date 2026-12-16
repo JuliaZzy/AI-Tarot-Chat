@@ -37,6 +37,47 @@ function readingCards(cards, significator) {
   ]
 }
 
+function ownerKey(name) {
+  const token = String(wx.getStorageSync("access_token") || "")
+  return `history:${name}:${token.slice(-16)}`
+}
+
+function readJson(key) {
+  const value = wx.getStorageSync(key)
+  if (!value || typeof value !== "object") return null
+  return value
+}
+
+function remember(key, value) {
+  try {
+    wx.setStorageSync(key, value)
+  } catch (error) {
+    // A full local store still leaves this visit on screen.
+  }
+}
+
+function presentDraws(rows) {
+  return (rows || []).map((item) => ({
+    ...item,
+    when: formatTime(item.created_at),
+    how: item.method === "manual" ? "线下录入" : "线上抽牌",
+    brief: (item.cards || []).map((card) => `${card.name} ${side(card.orientation)}`).join(" · "),
+  }))
+}
+
+function readingView(detail) {
+  return {
+    question: detail.question,
+    spreadName: detail.spread_name,
+    sessionId: detail.session_id,
+    drawId: detail.id,
+    readingId: detail.reading && detail.reading.id,
+    content: (detail.reading && detail.reading.content) || "",
+    followups: detail.followups || [],
+    cards: readingCards(detail.cards, detail.significator),
+  }
+}
+
 Page({
   data: {
     draws: [],
@@ -44,42 +85,59 @@ Page({
     waitLabel: "",
   },
   onShow() {
-    this.load()
+    this.load(false)
   },
   onPullDownRefresh() {
-    this.load().finally(() => wx.stopPullDownRefresh())
+    this.load(true).finally(() => wx.stopPullDownRefresh())
   },
-  async load() {
-    if (!this.data.draws.length) this.setData({ loading: true })
+  async load(force) {
+    const cached = readJson(ownerKey("list"))
+    if (cached && cached.draws && !force) this.setData({ draws: cached.draws, loading: false })
+    else if (!this.data.draws.length) this.setData({ loading: true })
+    const ticket = (this._ticket || 0) + 1
+    this._ticket = ticket
     try {
+      let revision = ""
+      try {
+        const stamp = await api.get("/history/revision")
+        revision = (stamp && stamp.revision) || ""
+      } catch (error) {
+        if (cached && !force) {
+          this.setData({ loading: false })
+          return
+        }
+      }
+      if (this._ticket !== ticket) return
+      if (!force && cached && revision && cached.revision === revision) {
+        this.setData({ loading: false })
+        return
+      }
       const data = await api.get("/history/draws", { limit: 100 })
-      const draws = (data.draws || []).map((item) => ({
-        ...item,
-        when: formatTime(item.created_at),
-        how: item.method === "manual" ? "线下录入" : "线上抽牌",
-        brief: (item.cards || []).map((card) => `${card.name} ${side(card.orientation)}`).join(" · "),
-      }))
+      if (this._ticket !== ticket) return
+      const draws = presentDraws(data.draws)
+      if (revision) remember(ownerKey("list"), { revision, draws })
       this.setData({ draws, loading: false })
     } catch (error) {
+      if (this._ticket !== ticket) return
       this.setData({ loading: false })
-      api.fail(error.message)
+      if (!cached || force) api.fail(error.message)
     }
   },
   async open(e) {
     const id = e.currentTarget.dataset.id
+    const list = readJson(ownerKey("list"))
+    const saved = readJson(ownerKey(`detail:${id}`))
+    if (saved && saved.view && list && saved.revision === list.revision) {
+      getApp().globalData.readingView = saved.view
+      wx.navigateTo({ url: "/pages/reading/reading" })
+      return
+    }
     this.setData({ waitLabel: "打开记录" })
     try {
       const detail = await api.get(`/history/draws/${id}`)
-      getApp().globalData.readingView = {
-        question: detail.question,
-        spreadName: detail.spread_name,
-        sessionId: detail.session_id,
-        drawId: detail.id,
-        readingId: detail.reading && detail.reading.id,
-        content: (detail.reading && detail.reading.content) || "",
-        followups: detail.followups || [],
-        cards: readingCards(detail.cards, detail.significator),
-      }
+      const view = readingView(detail)
+      if (list && list.revision) remember(ownerKey(`detail:${id}`), { revision: list.revision, view })
+      getApp().globalData.readingView = view
       wx.navigateTo({ url: "/pages/reading/reading" })
     } catch (error) {
       api.fail(error.message)

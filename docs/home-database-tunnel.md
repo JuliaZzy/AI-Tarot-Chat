@@ -88,7 +88,7 @@ docker exec tarot-tunnel-check python /srv/deploy/check_databases.py
 - 在云托管的环境变量/密钥设置中填写 `deploy/cloud-tunnel.env.example` 列出的值。不要把 `.env.cloud-tunnel.local` 上传到仓库。
 - 同时填写 `LLM_API_KEY`、`WECHAT_APP_ID`、`WECHAT_APP_SECRET`、随机 `JWT_SECRET`，其余 Qwen 配置参考 `.env.example`。
 - 端口设为 8000，`PORT=8000`，健康检查路径 `/healthz`；启动宽限建议先给 300 秒。测试期固定最多一个副本，按可用套餐设置最小副本数。
-- 存活检查如可配置 HTTP 路径，使用 `/livez`；就绪检查使用 `/healthz`。`Dockerfile.wechat` 默认开启 `STARTUP_BACKGROUND=true`，HTTP 会先开始监听，数据库初始化在后台完成；初始化期间 `/healthz` 和业务接口返回 503，完成后才返回正常结果。`STARTUP_TIMEOUT_SECONDS=300` 限制初始化等待时间。仅 TCP 探测通过不能代替 `/healthz` 的就绪确认。
+- 存活检查如可配置 HTTP 路径，使用 `/livez`；就绪检查使用 `/healthz`。`Dockerfile.wechat` 默认开启 `STARTUP_BACKGROUND=true`。容器先监听 8000，再登录 Tailscale；数据库还没通时业务接口立刻返回 503「服务正在初始化」，并在 `STARTUP_TIMEOUT_SECONDS`（默认 300 秒）内重试连接。小程序收到 503 或云调用超时 `102002` 时显示「正在唤醒」并自动重试，不再把第一次超时直接当成失败。仅 TCP 探测通过不能代替 `/healthz` 的就绪确认。
 - 开启服务的公网出访，使 Tailscale 和 Qwen 能连外网；不需要为了此方案购买 NAT 网关或固定出口 IP。公网出访与小程序请求入口是两回事。
 - 容器不需要特权模式、TUN 设备或额外入站数据库端口，只公开应用 HTTP 端口。云端转发仅监听 loopback。
 - 部署后先看 `PostgreSQL: OK` / `Redis: OK` 和健康检查，再验证小程序登录、抽牌、解读。
@@ -98,7 +98,7 @@ docker exec tarot-tunnel-check python /srv/deploy/check_databases.py
 ## 6. 日常使用与排错
 
 - 电脑休眠、断网或 Docker Desktop 退出时，云端数据库不可用；小程序仍可打开界面，但依赖后端的功能会失败。
-- PG/Redis 两个检查都失败：先检查本机连接器在线、HOME_TS_IP、云端 key、访问策略、云端出站网络。
+- PG/Redis 两个检查都失败：先检查本机连接器在线、HOME_TS_IP、云端 key、访问策略、云端出站网络。检查失败只写日志，不再挡住 API 启动；连不上时业务接口保持 503，直到初始化超时。
 - 已显示 `PostgreSQL: OK`、`Redis: OK`，但随后停在 `Waiting for application startup` 且报 `Liveness probe failed ... connection refused`：数据库通路已验通，检查应用初始化耗时与探针宽限。更新到支持后台初始化的镜像；在日志中查看 `startup_stage_started` / `startup_stage_finished` 定位耗时步骤，最终以 `backend_ready` 和 `/healthz` 返回 `status: ok` 为准。修改启动代码后必须重建镜像，复用旧镜像不会带入修复。
 - 只有 PG 失败：检查数据库密码和数据库名；只有 Redis 失败：检查 Redis 是否健康。
 - Redis 在连接握手或读取响应时超时：应用原先固定的 2 秒等待对公网隧道可能不足。新代码默认连接/读写各等待 10 秒，并在使用空闲连接前定期检查；不自动重放可能已执行的 INCR 或 SET NX。旧镜像可以先把云端 `REDIS_URL` 改成 `redis://127.0.0.1:16379/0?socket_connect_timeout=10&socket_timeout=10&health_check_interval=30&socket_keepalive=true` 并重新部署验证。URL 参数优先于客户端默认值；原来有用户名、密码或其他参数时应保留。

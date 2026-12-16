@@ -1,4 +1,5 @@
 const api = require("../../utils/api")
+const cache = require("../../utils/cache")
 const music = require("../../utils/music")
 const { cached, localize } = require("../../utils/images")
 
@@ -102,29 +103,51 @@ Page({
     this.setData({ catalog: true, catalogClosing: false })
     this.loadCatalog()
   },
-  retryCatalog() {
-    if (this.data.catalogLoading) return
-    this.setData({ groups: [], catalogError: "" })
-    this.fetchCatalog()
-  },
   loadCatalog() {
     if (this.data.catalogLoading) return
-    if (this.data.groups.length) {
+    const cached = cache.peek("spreads")
+    if (!this.data.groups.length && cached && cached.length) {
+      const groups = groupSpreads(cached)
+      this.setData({ groups, catalogError: "" })
+      this.paintImages(groups)
+    } else if (this.data.groups.length) {
       this.paintImages(this.data.groups)
-      return
     }
     this.fetchCatalog()
   },
+  retryCatalog() {
+    if (this.data.catalogLoading) return
+    this._forceCatalog = true
+    this.setData({ groups: [], catalogError: "" })
+    this.fetchCatalog()
+  },
   async fetchCatalog() {
-    this.setData({ catalogLoading: true, catalogError: "" })
+    const force = !!this._forceCatalog
+    this._forceCatalog = false
+    const visible = !force && (this.data.groups || []).length > 0
+    if (!visible) this.setData({ catalogLoading: true, catalogError: "" })
     try {
-      const data = await api.get("/spreads")
-      const groups = groupSpreads(data.spreads || [])
-      if (!groups.length) throw new Error("没有可展示的牌阵")
-      this.setData({ groups, catalogLoading: false })
-      this.paintImages(groups)
+      const result = await cache.revalidate("spreads", {
+        force,
+        stamp: "/spreads/revision",
+        load: async () => {
+          const data = await api.get("/spreads")
+          return data.spreads || []
+        },
+      })
+      if (!visible || result.fresh) {
+        const groups = groupSpreads(result.body || [])
+        if (!groups.length) throw new Error("没有可展示的牌阵")
+        this.setData({ groups, catalogLoading: false, catalogError: "" })
+        this.paintImages(groups)
+      } else {
+        this.setData({ catalogLoading: false })
+      }
     } catch (error) {
-      this.setData({ catalogLoading: false, catalogError: error.message || "牌阵加载失败" })
+      this.setData({
+        catalogLoading: false,
+        catalogError: visible ? "" : (error.message || "牌阵加载失败"),
+      })
     }
   },
   paintImages(groups) {

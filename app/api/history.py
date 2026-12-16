@@ -7,9 +7,14 @@ from app.core.deps import current_user, get_db
 from app.db.models import User
 from app.domain.spreads import SPREADS, ask_date
 from app.llm.prompting import present_card, present_cards, resolve_cards
-from app.memory.repository import followups_for_draw, get_draw, latest_reading_for_draw, list_draws
+from app.memory.repository import followups_for_draw, get_draw, history_revision, latest_reading_for_draw, list_draws
 
 router = APIRouter(prefix="/history", tags=["history"])
+
+
+@router.get("/revision")
+async def revision(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return {"revision": await history_revision(db, user.id)}
 
 
 @router.get("/draws")

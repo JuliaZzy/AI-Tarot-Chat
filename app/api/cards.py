@@ -1,8 +1,14 @@
 from fastapi import APIRouter, HTTPException
 
 from app.domain.cards import search_cards
+from app.domain.stamp import stamp
 
 router = APIRouter(prefix="/cards", tags=["cards"])
+
+
+@router.get("/revision")
+async def cards_revision():
+    return {"revision": stamp(search_cards())}
 
 
 @router.get("")

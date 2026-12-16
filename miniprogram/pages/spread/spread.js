@@ -1,4 +1,5 @@
 const api = require("../../utils/api")
+const cache = require("../../utils/cache")
 
 Page({
   data: {
@@ -16,37 +17,51 @@ Page({
       wx.reLaunch({ url: "/pages/home/home" })
       return
     }
-    this.setData({ loadError: "", ready: false })
+    const cached = cache.peek("spreads")
+    const shown = cached && this.showSpreads(cached, ritual.recommendations || [])
+    if (!shown) this.setData({ loadError: "", ready: false })
     try {
-      const data = await api.get("/spreads")
-      const byId = {}
-      ;(data.spreads || []).forEach((item) => {
-        byId[item.id] = item
+      const result = await cache.revalidate("spreads", {
+        stamp: "/spreads/revision",
+        load: async () => {
+          const data = await api.get("/spreads")
+          return data.spreads || []
+        },
       })
-      const cards = (ritual.recommendations || [])
-        .map((rec) => {
-          const spread = byId[rec.spread_id]
-          if (!spread) return null
-          const positions = spread.positions || []
-          return {
-            id: spread.id,
-            name: spread.name_zh,
-            reason: rec.reason || spread.description || "",
-            count: spread.card_count || positions.length,
-            tag: (spread.tags && spread.tags[0]) || "",
-            positions: positions.map((position, index) => ({
-              index: String(index + 1).padStart(2, "0"),
-              name: position.name_zh,
-              hint: position.hint,
-            })),
-          }
-        })
-        .filter(Boolean)
-      if (!cards.length) throw new Error("没有可展示的牌阵")
-      this.setData({ cards, ready: true, motion: "page-enter" })
+      if (!shown || result.fresh) {
+        if (!this.showSpreads(result.body, ritual.recommendations || [])) throw new Error("没有可展示的牌阵")
+      }
     } catch (error) {
-      this.setData({ loadError: error.message || "牌阵加载失败", ready: false })
+      if (!shown) this.setData({ loadError: error.message || "牌阵加载失败", ready: false })
     }
+  },
+  showSpreads(spreads, recommendations) {
+    const byId = {}
+    ;(spreads || []).forEach((item) => {
+      byId[item.id] = item
+    })
+    const cards = (recommendations || [])
+      .map((rec) => {
+        const spread = byId[rec.spread_id]
+        if (!spread) return null
+        const positions = spread.positions || []
+        return {
+          id: spread.id,
+          name: spread.name_zh,
+          reason: rec.reason || spread.description || "",
+          count: spread.card_count || positions.length,
+          tag: (spread.tags && spread.tags[0]) || "",
+          positions: positions.map((position, index) => ({
+            index: String(index + 1).padStart(2, "0"),
+            name: position.name_zh,
+            hint: position.hint,
+          })),
+        }
+      })
+      .filter(Boolean)
+    if (!cards.length) return false
+    this.setData({ cards, ready: true, motion: "page-enter", loadError: "" })
+    return true
   },
   pick(e) {
     const id = e.currentTarget.dataset.id

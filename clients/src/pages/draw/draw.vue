@@ -191,9 +191,64 @@ import C2 from '../../components/card-back/card-back.vue'
 import C3 from '../../components/ritual-wait/ritual-wait.vue'
 import C4 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
+import cache from "../../utils/cache"
 import dialog from "../../utils/dialog"
 import deck from "../../utils/deck"
 import { localize } from "../../utils/images"
+
+const GROUPS = [
+  { id: "major", name: "大阿卡纳" },
+  { id: "wands", name: "权杖" },
+  { id: "cups", name: "圣杯" },
+  { id: "swords", name: "宝剑" },
+  { id: "pentacles", name: "星币" },
+]
+
+function sideText(orientation) {
+  return orientation === "reversed" ? "逆位" : "正位"
+}
+
+function readingCards(slots, significator) {
+  const cards = slots.map((slot) => ({
+    index: slot.index,
+    position: slot.name,
+    name: slot.card.name,
+    orientation: slot.card.orientation,
+    side: sideText(slot.card.orientation),
+    image: slot.card.image,
+    hint: slot.hint,
+  }))
+  if (!significator) return cards
+  return [
+    {
+      index: "01",
+      position: "指示牌",
+      name: significator.name,
+      orientation: significator.orientation,
+      side: sideText(significator.orientation),
+      image: significator.image,
+      hint: "切牌后取出的第 1 张，作为这次的主题",
+    },
+    ...cards.map((card, index) => ({ ...card, index: String(index + 2).padStart(2, "0") })),
+  ]
+}
+
+function parseNumbers(raw) {
+  const parts = String(raw || "")
+    .trim()
+    .split(/[\s,，、]+/)
+    .filter(Boolean)
+  if (!parts.length) return { error: "请输入 1 到 78 的数字" }
+  const numbers = []
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return { error: "请输入 1 到 78 的数字，多个用空格或逗号分开" }
+    const number = Number(part)
+    if (number < 1 || number > 78) return { error: "请输入 1 到 78 的数字" }
+    numbers.push(number)
+  }
+  if (new Set(numbers).size !== numbers.length) return { error: "数字不能重复" }
+  return { numbers }
+}
 
 const GROUPS = [
   { id: "major", name: "大阿卡纳" },
@@ -347,24 +402,42 @@ const definition = definePage({
     if (!offline && ritual.significator && ritual.significator.image) {
       localize(ritual.significator.image).catch(() => {})
     }
+    const cached = cache.peek("spreads")
+    let shown = !!(cached && this.applySpread(cached, ritual))
+    if (!shown) this.setData({ ready: false })
     try {
-      const data = await api.get("/spreads")
-      const spreads = data.spreads || []
-      const spread = spreads.find((item) => item.id === ritual.spreadId)
-      if (!spread) throw new Error("牌阵不存在")
-      const meta = this.spreadMeta(spread, ritual.recommendations || [])
-      this.setData({ spreads, ready: true, motion: "page-enter", ribbon: this.makeRibbon(ritual), ...meta })
-      this.commitSlots(this.makeSlots(spread))
-      if (!offline && !ritual.drawId) {
-        try {
-          await this.createDraw()
-        } catch (error) {
-          this.setData({ mode: "offline", status: error.message })
-        }
+      const result = await cache.revalidate("spreads", {
+        stamp: "/spreads/revision",
+        load: async () => {
+          const data = await api.get("/spreads")
+          return data.spreads || []
+        },
+      })
+      if (!shown || result.fresh) {
+        if (!this.applySpread(result.body, ritual)) throw new Error("牌阵不存在")
+        shown = true
       }
     } catch (error) {
-      this.setData({ loadError: error.message || "牌阵加载失败", ready: false })
+      if (!shown) {
+        this.setData({ loadError: error.message || "牌阵加载失败", ready: false })
+        return
+      }
     }
+    if (!offline && !ritual.drawId) {
+      try {
+        await this.createDraw()
+      } catch (error) {
+        this.setData({ mode: "offline", status: error.message })
+      }
+    }
+  },
+  applySpread(spreads, ritual) {
+    const spread = (spreads || []).find((item) => item.id === ritual.spreadId)
+    if (!spread) return false
+    const meta = this.spreadMeta(spread, ritual.recommendations || [])
+    this.setData({ spreads, ready: true, motion: "page-enter", loadError: "", ribbon: this.makeRibbon(ritual), ...meta })
+    this.commitSlots(this.makeSlots(spread))
+    return true
   },
   spreadMeta(spread, recommendations) {
     const list = recommendations || this.data.recommendations
@@ -715,10 +788,25 @@ const definition = definePage({
       if (after) after()
     }, 680)
   },
-  async ensureCatalog() {
-    if (this.data.catalog.length) return
-    const data = await api.get("/cards")
-    this.setData({ catalog: data.cards || [] })
+  ensureCatalog() {
+    if (this._cardsTask) return this._cardsTask
+    this._cardsTask = this.loadCards().catch((error) => {
+      this._cardsTask = null
+      throw error
+    })
+    return this._cardsTask
+  },
+  async loadCards() {
+    const cached = cache.peek("cards")
+    if (cached && cached.length && !this.data.catalog.length) this.setData({ catalog: cached })
+    const result = await cache.revalidate("cards", {
+      stamp: "/cards/revision",
+      load: async () => {
+        const data = await api.get("/cards")
+        return data.cards || []
+      },
+    })
+    if (!cached || result.fresh || !this.data.catalog.length) this.setData({ catalog: result.body || [] })
   },
   async openSheet(index) {
     const slot = this.data.slots[index]
@@ -807,12 +895,19 @@ const definition = definePage({
   },
   async searchServer(query) {
     try {
-      const data = await api.get("/cards", { q: query })
+      await this.ensureCatalog()
       if (query !== this.data.query.trim()) return
-      const matches = (data.cards || []).slice(0, 8).map((card) => ({
-        ...card,
-        used: this.isUsed(card.id),
-      }))
+      const needle = query.trim().toLowerCase()
+      const matches = (this.data.catalog || [])
+        .filter((card) => {
+          const hay = [card.name_zh, card.name_en, card.label, String(card.number), card.id]
+            .concat(card.aliases || [])
+            .join("\n")
+            .toLowerCase()
+          return hay.includes(needle)
+        })
+        .slice(0, 8)
+        .map((card) => ({ ...card, used: this.isUsed(card.id) }))
       this.setData({ matches, searching: false })
     } catch (error) {
       this.setData({ matches: [], searching: false })
@@ -926,7 +1021,6 @@ const definition = definePage({
     }
   },
 })
-
 definition.components = { "nav-bar": C0, "card-face": C1, "card-back": C2, "ritual-wait": C3, "veil": C4 }
 export default definition
 </script>

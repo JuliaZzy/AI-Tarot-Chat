@@ -45,6 +45,11 @@ async def test_online_draw_and_reading(client):
     assert "解牌" in reading.json()["content"]
     history = await client.get("/history/draws")
     assert history.json()["draws"][0]["id"] == created["draw_id"]
+    stamp = await client.get("/history/revision")
+    assert stamp.status_code == 200, stamp.text
+    again = await client.get("/history/revision")
+    assert again.json()["revision"] == stamp.json()["revision"]
+    assert stamp.json()["revision"].split(":")[0] == "1"
     detail = await client.get(f"/history/draws/{created['draw_id']}")
     assert detail.status_code == 200, detail.text
     assert "解牌" in detail.json()["reading"]["content"]
@@ -296,6 +301,25 @@ async def test_pick_follows_confirmed_number_order():
 
     with pytest.raises(DrawError):
         await session.pick(draw_id, "u", [4])
+
+
+async def test_catalog_revisions_stay_stable_until_content_changes(client):
+    spreads = await client.get("/spreads/revision")
+    decks = await client.get("/decks/revision")
+    cards = await client.get("/cards/revision")
+    memory = await client.get("/memory/revision")
+    assert spreads.status_code == 200, spreads.text
+    assert decks.status_code == 200, decks.text
+    assert cards.status_code == 200, cards.text
+    assert memory.status_code == 200, memory.text
+    assert (await client.get("/spreads/revision")).json() == spreads.json()
+    assert (await client.get("/decks/revision")).json() == decks.json()
+    assert decks.json()["decks"]["rider-waite"]
+    assert (await client.get("/cards/revision")).json() == cards.json()
+    assert memory.json()["revision"].startswith("0:")
+    assert (await client.get("/decks/revision")).json()["revision"] != ""
+    missing = await client.get("/decks/revision-missing")
+    assert missing.status_code == 404
 
 
 async def test_deck_faces(client):

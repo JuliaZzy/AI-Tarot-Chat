@@ -68,6 +68,37 @@ async def test_failed_initialization_remains_unhealthy(monkeypatch, capsys):
     assert 'private-credential-example' not in capsys.readouterr().out
 
 
+async def test_startup_retries_until_the_database_accepts(monkeypatch):
+    monkeypatch.setattr(main.get_settings(), 'startup_background', True)
+    monkeypatch.setattr(main.get_settings(), 'startup_timeout_seconds', 30)
+    runtime = SimpleNamespace(store=SimpleNamespace(kind='memory'), langfuse_on=False)
+    calls = {'n': 0}
+
+    async def flaky_build():
+        calls['n'] += 1
+        if calls['n'] < 3:
+            raise TimeoutError('database closed')
+        return runtime
+
+    monkeypatch.setattr(main, 'build_runtime', flaky_build)
+    monkeypatch.setattr(main, 'dependency_health', AsyncMock(return_value={'database': 'ok', 'cache': 'ok'}))
+    monkeypatch.setattr(main, 'shutdown_runtime', AsyncMock())
+    import app.core.runtime as runtime_module
+    monkeypatch.setattr(runtime_module, 'get_runtime', lambda: runtime)
+
+    async def immediate(_delay):
+        return None
+
+    monkeypatch.setattr(main, '_pause', immediate)
+    app = make_app()
+    async with asyncio.timeout(2), main.lifespan(app):
+        while app.state.startup_status == 'starting':
+            await asyncio.sleep(0)
+        assert calls['n'] == 3
+        async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+            assert (await client.get('/healthz')).json()['status'] == 'ok'
+
+
 async def test_shutdown_cancels_incomplete_warmup(monkeypatch):
     monkeypatch.setattr(main.get_settings(), 'startup_background', True)
     started, cancelled = asyncio.Event(), asyncio.Event()

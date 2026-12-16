@@ -75,7 +75,15 @@ import C2 from '../../components/ritual-wait/ritual-wait.vue'
 import C3 from '../../components/card-face/card-face.vue'
 import C4 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
+import cache from "../../utils/cache"
 import deck from "../../utils/deck"
+
+function formatTime(iso) {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ""
+  const pad = (value) => String(value).padStart(2, "0")
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`
+}
 
 function formatTime(iso) {
   const date = new Date(iso)
@@ -94,24 +102,39 @@ const definition = definePage({
   },
   onShow() {
     this.setData({ deckId: deck.current() })
+    const decks = cache.peek("decks")
+    if (decks && decks.length) this.showDecks(decks)
+    const memory = cache.peek("memory", true)
+    if (memory) this.setData({ loading: false, facts: memory.facts || [], episodes: memory.episodes || [] })
+    else this.setData({ loading: true })
     this.loadDecks()
     this.load()
   },
+  showDecks(rows) {
+    const decks = (rows || []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      nameEn: item.name_en,
+      cards: item.cards,
+      preview: api.media(`/decks/${item.id}/cards/${item.preview}`),
+    }))
+    const known = decks.some((item) => item.id === deck.current())
+    if (!known && decks[0]) deck.choose(decks[0].id)
+    this.setData({ decks, deckId: deck.current() })
+  },
   async loadDecks() {
+    const cached = cache.peek("decks")
     try {
-      const data = await api.get("/decks")
-      const decks = (data.decks || []).map((item) => ({
-        id: item.id,
-        name: item.name,
-        nameEn: item.name_en,
-        cards: item.cards,
-        preview: api.media(`/decks/${item.id}/cards/${item.preview}`),
-      }))
-      const known = decks.some((item) => item.id === deck.current())
-      if (!known && decks[0]) deck.choose(decks[0].id)
-      this.setData({ decks, deckId: deck.current() })
+      const result = await cache.revalidate("decks", {
+        stamp: "/decks/revision",
+        load: async () => {
+          const data = await api.get("/decks")
+          return data.decks || []
+        },
+      })
+      if (!cached || result.fresh) this.showDecks(result.body)
     } catch (error) {
-      api.fail(error.message)
+      if (!cached) api.fail(error.message)
     }
   },
   chooseDeck(e) {
@@ -126,24 +149,37 @@ const definition = definePage({
     uni.navigateTo({ url: `/pages/deck/deck?id=${id}` })
   },
   async load() {
-    this.setData({ loading: true })
+    const cached = cache.peek("memory", true)
+    if (!cached) this.setData({ loading: true })
     try {
-      const data = await api.get("/memory")
+      const result = await cache.revalidate("memory", {
+        scoped: true,
+        stamp: "/memory/revision",
+        load: async () => {
+          const data = await api.get("/memory")
+          return {
+            facts: data.facts || [],
+            episodes: (data.episodes || []).map((item) => ({
+              ...item,
+              when: formatTime(item.created_at),
+            })),
+          }
+        },
+      })
       this.setData({
         loading: false,
-        facts: data.facts || [],
-        episodes: (data.episodes || []).map((item) => ({
-          ...item,
-          when: formatTime(item.created_at),
-        })),
+        facts: result.body.facts || [],
+        episodes: result.body.episodes || [],
       })
     } catch (error) {
-      this.setData({ loading: false, facts: [], episodes: [] })
-      api.fail(error.message)
+      this.setData({ loading: false })
+      if (!cached) {
+        this.setData({ facts: [], episodes: [] })
+        api.fail(error.message)
+      }
     }
   },
 })
-
 definition.components = { "nav-bar": C0, "tab-bar": C1, "ritual-wait": C2, "card-face": C3, "veil": C4 }
 export default definition
 </script>

@@ -1,4 +1,5 @@
 const api = require("../../utils/api")
+const cache = require("../../utils/cache")
 const deck = require("../../utils/deck")
 
 const GROUPS = [
@@ -39,28 +40,39 @@ Page({
     this.setData({ using: deck.current() === this.deckId, motion: "page-enter" })
     this.load()
   },
+  showDeck(data) {
+    const cards = ((data && data.cards) || []).map((card) => ({
+      ...card,
+      src: api.media(`/decks/${this.deckId}/cards/${card.id}`),
+    }))
+    this.setData({
+      ready: true,
+      loadError: "",
+      name: data.name || "",
+      nameEn: data.name_en || "",
+      count: data.count || cards.length,
+      groups: groupCards(cards),
+      using: deck.current() === this.deckId,
+    })
+  },
   async load() {
     if (!this.deckId) {
       this.setData({ ready: true, loadError: "没有找到这套牌" })
       return
     }
-    this.setData({ loadError: "", ready: false })
+    const deckId = this.deckId
+    const cached = cache.peek(`deck:${deckId}`)
+    if (cached) this.showDeck(cached)
+    else this.setData({ loadError: "", ready: false })
     try {
-      const data = await api.get(`/decks/${this.deckId}`)
-      const cards = (data.cards || []).map((card) => ({
-        ...card,
-        src: api.media(`/decks/${this.deckId}/cards/${card.id}`),
-      }))
-      this.setData({
-        ready: true,
-        name: data.name || "",
-        nameEn: data.name_en || "",
-        count: data.count || cards.length,
-        groups: groupCards(cards),
-        using: deck.current() === this.deckId,
+      const result = await cache.revalidate(`deck:${deckId}`, {
+        stamp: "/decks/revision",
+        revision: (stamp) => (stamp && stamp.decks && stamp.decks[deckId]) || "",
+        load: () => api.get(`/decks/${deckId}`),
       })
+      if (!cached || result.fresh) this.showDeck(result.body)
     } catch (error) {
-      this.setData({ ready: true, loadError: error.message || "牌面暂时打不开" })
+      if (!cached) this.setData({ ready: true, loadError: error.message || "牌面暂时打不开" })
     }
   },
   choose() {

@@ -85,7 +85,7 @@ function callCloud(method, path, data, token, options) {
       path: method === "GET" ? queryPath(path, data) : (path.startsWith("/") ? path : `/${path}`),
       method,
       header,
-      timeout: extra.timeout || 30000,
+      timeout: Math.min(extra.timeout || 15000, 15000),
     }
     if (method !== "GET" && data !== undefined) payload.data = data
     if (extra.responseType) payload.responseType = extra.responseType
@@ -124,9 +124,71 @@ function callLan(method, path, data, token, options) {
   })
 }
 
+const WAKE_WINDOW_MS = 90000
+let wakeUsers = 0
+
+function showWake() {
+  wakeUsers += 1
+  if (wakeUsers === 1) wx.showLoading({ title: "正在唤醒", mask: true })
+}
+
+function hideWake() {
+  wakeUsers = Math.max(0, wakeUsers - 1)
+  if (wakeUsers === 0) wx.hideLoading()
+}
+
+function wakeResponse(res) {
+  if (!res || res.statusCode !== 503) return false
+  const detail = messageOf(bodyOf(res))
+  return detail === "服务正在初始化，请稍后重试" || detail === "缓存连接暂时不可用，请稍后再试"
+}
+
+function wakeFailure(error) {
+  return !!(cloud && error && String(error.errCode) === "102002")
+}
+
+function wakePause(res) {
+  const header = (res && res.header) || {}
+  const seconds = Number(header["Retry-After"] || header["retry-after"])
+  if (!Number.isFinite(seconds) || seconds <= 0) return 2000
+  return Math.min(seconds * 1000, 5000)
+}
+
 function transport(method, path, data, token, options) {
-  if (cloud) return callCloud(method, path, data, token, options)
-  return callLan(method, path, data, token, options)
+  const started = Date.now()
+  let shown = false
+  function finish() {
+    if (!shown) return
+    shown = false
+    hideWake()
+  }
+  function run() {
+    const call = cloud
+      ? callCloud(method, path, data, token, options)
+      : callLan(method, path, data, token, options)
+    return call.then((res) => {
+      if (wakeResponse(res) && Date.now() - started < WAKE_WINDOW_MS) {
+        if (!shown) {
+          shown = true
+          showWake()
+        }
+        return wait(wakePause(res)).then(run)
+      }
+      finish()
+      return res
+    }, (error) => {
+      if (wakeFailure(error) && Date.now() - started < WAKE_WINDOW_MS) {
+        if (!shown) {
+          shown = true
+          showWake()
+        }
+        return wait(2000).then(run)
+      }
+      finish()
+      return Promise.reject(error)
+    })
+  }
+  return run()
 }
 
 function login() {

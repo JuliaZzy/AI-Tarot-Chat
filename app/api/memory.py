@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import current_user, get_db
 from app.core.runtime import get_runtime
 from app.db.models import User
-from app.memory.repository import archive_fact, clear_memory, list_episodes, list_facts
+from app.memory.repository import archive_fact, clear_memory, list_episodes, list_facts, memory_revision
 
 router = APIRouter(prefix="/memory", tags=["memory"])
 
@@ -17,6 +17,11 @@ def _fact(row) -> dict:
         "valid_until": row.valid_until.isoformat() if row.valid_until else None,
         "updated_at": row.updated_at.isoformat(),
     }
+
+
+@router.get("/revision")
+async def revision(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return {"revision": await memory_revision(db, user.id)}
 
 
 @router.get("")

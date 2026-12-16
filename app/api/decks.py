@@ -1,9 +1,16 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from app.domain.decks import card_file, deck_detail, public_decks
+from app.domain.decks import DECKS, card_file, deck_detail, public_decks
+from app.domain.stamp import stamp
 
 router = APIRouter(prefix="/decks", tags=["decks"])
+
+
+@router.get("/revision")
+async def decks_revision():
+    details = {deck.id: stamp(deck_detail(deck.id)) for deck in DECKS}
+    return {"revision": stamp(public_decks()), "decks": details}
 
 
 @router.get("")

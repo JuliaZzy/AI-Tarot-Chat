@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import structlog
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -187,6 +187,45 @@ async def latest_draw_for_session(db: AsyncSession, session_id: uuid.UUID, user_
 async def list_draws(db: AsyncSession, user_id: uuid.UUID, limit: int) -> list[Draw]:
     stmt = select(Draw).where(Draw.user_id == user_id).order_by(Draw.created_at.desc()).limit(limit)
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def memory_revision(db: AsyncSession, user_id: uuid.UUID) -> str:
+    """Small stamp for the seeker page. A new or edited fact, or a new episode, changes it."""
+    fact_count, latest_fact = (
+        await db.execute(
+            select(func.count(), func.max(UserFact.updated_at)).where(
+                UserFact.user_id == user_id, UserFact.status == "active"
+            )
+        )
+    ).one()
+    episode_count, latest_episode = (
+        await db.execute(
+            select(func.count(), func.max(EpisodicMemory.created_at)).where(EpisodicMemory.user_id == user_id)
+        )
+    ).one()
+
+    def iso(value: datetime | None) -> str:
+        return "" if value is None else value.isoformat()
+
+    return f"{fact_count}:{iso(latest_fact)}:{episode_count}:{iso(latest_episode)}"
+
+
+async def history_revision(db: AsyncSession, user_id: uuid.UUID) -> str:
+    """Small stamp for the draw list. A new draw, reading, or follow-up changes it."""
+    draw_count, latest_draw = (
+        await db.execute(select(func.count(), func.max(Draw.created_at)).where(Draw.user_id == user_id))
+    ).one()
+    latest_reading = await db.scalar(
+        select(func.max(Reading.created_at)).join(Draw, Reading.draw_id == Draw.id).where(Draw.user_id == user_id)
+    )
+    latest_message = await db.scalar(
+        select(func.max(Message.id)).join(Draw, Message.draw_id == Draw.id).where(Draw.user_id == user_id)
+    )
+
+    def stamp(value: datetime | None) -> str:
+        return "" if value is None else value.isoformat()
+
+    return f"{draw_count}:{stamp(latest_draw)}:{stamp(latest_reading)}:{latest_message or 0}"
 
 
 async def latest_reading_for_draw(db: AsyncSession, draw_id: uuid.UUID) -> Reading | None:

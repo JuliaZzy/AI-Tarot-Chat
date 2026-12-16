@@ -51,7 +51,30 @@ import C1 from '../../components/ritual-wait/ritual-wait.vue'
 import C2 from '../../components/card-face/card-face.vue'
 import C3 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
+import cache from "../../utils/cache"
 import deck from "../../utils/deck"
+
+const GROUPS = [
+  ["major", "大阿尔卡纳"],
+  ["wands", "权杖"],
+  ["cups", "圣杯"],
+  ["swords", "宝剑"],
+  ["pentacles", "星币"],
+]
+
+function groupCards(cards) {
+  const buckets = {}
+  cards.forEach((card) => {
+    const key = card.arcana === "major" ? "major" : card.suit
+    if (!buckets[key]) buckets[key] = []
+    buckets[key].push(card)
+  })
+  return GROUPS.filter(([id]) => buckets[id] && buckets[id].length).map(([id, title]) => ({
+    id,
+    title,
+    cards: buckets[id],
+  }))
+}
 
 const GROUPS = [
   ["major", "大阿尔卡纳"],
@@ -91,28 +114,39 @@ const definition = definePage({
     this.setData({ using: deck.current() === this.deckId, motion: "page-enter" })
     this.load()
   },
+  showDeck(data) {
+    const cards = ((data && data.cards) || []).map((card) => ({
+      ...card,
+      src: api.media(`/decks/${this.deckId}/cards/${card.id}`),
+    }))
+    this.setData({
+      ready: true,
+      loadError: "",
+      name: data.name || "",
+      nameEn: data.name_en || "",
+      count: data.count || cards.length,
+      groups: groupCards(cards),
+      using: deck.current() === this.deckId,
+    })
+  },
   async load() {
     if (!this.deckId) {
       this.setData({ ready: true, loadError: "没有找到这套牌" })
       return
     }
-    this.setData({ loadError: "", ready: false })
+    const deckId = this.deckId
+    const cached = cache.peek(`deck:${deckId}`)
+    if (cached) this.showDeck(cached)
+    else this.setData({ loadError: "", ready: false })
     try {
-      const data = await api.get(`/decks/${this.deckId}`)
-      const cards = (data.cards || []).map((card) => ({
-        ...card,
-        src: api.media(`/decks/${this.deckId}/cards/${card.id}`),
-      }))
-      this.setData({
-        ready: true,
-        name: data.name || "",
-        nameEn: data.name_en || "",
-        count: data.count || cards.length,
-        groups: groupCards(cards),
-        using: deck.current() === this.deckId,
+      const result = await cache.revalidate(`deck:${deckId}`, {
+        stamp: "/decks/revision",
+        revision: (stamp) => (stamp && stamp.decks && stamp.decks[deckId]) || "",
+        load: () => api.get(`/decks/${deckId}`),
       })
+      if (!cached || result.fresh) this.showDeck(result.body)
     } catch (error) {
-      this.setData({ ready: true, loadError: error.message || "牌面暂时打不开" })
+      if (!cached) this.setData({ ready: true, loadError: error.message || "牌面暂时打不开" })
     }
   },
   choose() {
@@ -121,7 +155,6 @@ const definition = definePage({
     this.setData({ using: true })
   },
 })
-
 definition.components = { "nav-bar": C0, "ritual-wait": C1, "card-face": C2, "veil": C3 }
 export default definition
 </script>

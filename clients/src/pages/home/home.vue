@@ -133,8 +133,60 @@ import C2 from '../../components/tab-bar/tab-bar.vue'
 import C3 from '../../components/ritual-wait/ritual-wait.vue'
 import C4 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
+import cache from "../../utils/cache"
 import music from "../../utils/music"
 import { cached, localize } from "../../utils/images"
+
+const SUGGESTIONS = [
+  { label: "近期感情走向", text: "近期这段感情会如何发展，我需要注意什么？" },
+  { label: "事业与转型", text: "最近在考虑是否转换赛道，未来三个月我的主业与副业发展会如何？" },
+  { label: "二选一抉择", text: "我正在两个选择之间犹豫，哪一条更适合我现在的处境？" },
+]
+
+const CATEGORIES = [
+  { id: "relationship", label: "爱情" },
+  { id: "career", label: "事业" },
+  { id: "decision", label: "抉择" },
+  { id: "trend", label: "趋势" },
+  { id: "self", label: "自我" },
+  { id: "daily", label: "日常" },
+  { id: "general", label: "通用" },
+  { id: "long_term", label: "长期" },
+]
+
+function cardOf(spread) {
+  const image = api.media(spread.image || "")
+  return {
+    id: spread.id,
+    name: spread.name_zh,
+    nameEn: spread.name_en,
+    description: spread.description || "",
+    count: spread.card_count,
+    file: String(spread.image || "").split("/").pop(),
+    image,
+    localSrc: cached(image),
+    missing: !image,
+  }
+}
+
+function groupSpreads(spreads) {
+  const buckets = {}
+  CATEGORIES.forEach((item) => {
+    buckets[item.id] = []
+  })
+  const extra = []
+  spreads.forEach((spread) => {
+    const topic = (spread.topics && spread.topics[0]) || ""
+    const card = cardOf(spread)
+    if (buckets[topic]) buckets[topic].push(card)
+    else extra.push(card)
+  })
+  const groups = CATEGORIES
+    .map((item) => ({ id: item.id, label: item.label, spreads: buckets[item.id] }))
+    .filter((item) => item.spreads.length)
+  if (extra.length) groups.push({ id: "other", label: "其他", spreads: extra })
+  return groups
+}
 
 const SUGGESTIONS = [
   { label: "近期感情走向", text: "近期这段感情会如何发展，我需要注意什么？" },
@@ -236,29 +288,51 @@ const definition = definePage({
     this.setData({ catalog: true, catalogClosing: false })
     this.loadCatalog()
   },
-  retryCatalog() {
-    if (this.data.catalogLoading) return
-    this.setData({ groups: [], catalogError: "" })
-    this.fetchCatalog()
-  },
   loadCatalog() {
     if (this.data.catalogLoading) return
-    if (this.data.groups.length) {
+    const cached = cache.peek("spreads")
+    if (!this.data.groups.length && cached && cached.length) {
+      const groups = groupSpreads(cached)
+      this.setData({ groups, catalogError: "" })
+      this.paintImages(groups)
+    } else if (this.data.groups.length) {
       this.paintImages(this.data.groups)
-      return
     }
     this.fetchCatalog()
   },
+  retryCatalog() {
+    if (this.data.catalogLoading) return
+    this._forceCatalog = true
+    this.setData({ groups: [], catalogError: "" })
+    this.fetchCatalog()
+  },
   async fetchCatalog() {
-    this.setData({ catalogLoading: true, catalogError: "" })
+    const force = !!this._forceCatalog
+    this._forceCatalog = false
+    const visible = !force && (this.data.groups || []).length > 0
+    if (!visible) this.setData({ catalogLoading: true, catalogError: "" })
     try {
-      const data = await api.get("/spreads")
-      const groups = groupSpreads(data.spreads || [])
-      if (!groups.length) throw new Error("没有可展示的牌阵")
-      this.setData({ groups, catalogLoading: false })
-      this.paintImages(groups)
+      const result = await cache.revalidate("spreads", {
+        force,
+        stamp: "/spreads/revision",
+        load: async () => {
+          const data = await api.get("/spreads")
+          return data.spreads || []
+        },
+      })
+      if (!visible || result.fresh) {
+        const groups = groupSpreads(result.body || [])
+        if (!groups.length) throw new Error("没有可展示的牌阵")
+        this.setData({ groups, catalogLoading: false, catalogError: "" })
+        this.paintImages(groups)
+      } else {
+        this.setData({ catalogLoading: false })
+      }
     } catch (error) {
-      this.setData({ catalogLoading: false, catalogError: error.message || "牌阵加载失败" })
+      this.setData({
+        catalogLoading: false,
+        catalogError: visible ? "" : (error.message || "牌阵加载失败"),
+      })
     }
   },
   paintImages(groups) {
@@ -405,7 +479,6 @@ const definition = definePage({
     }
   },
 })
-
 definition.components = { "nav-bar": C0, "card-back": C1, "tab-bar": C2, "ritual-wait": C3, "veil": C4 }
 export default definition
 </script>

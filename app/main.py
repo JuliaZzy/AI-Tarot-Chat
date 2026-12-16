@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import monotonic
 
 import structlog
 from fastapi import FastAPI, HTTPException, Request
@@ -18,6 +19,16 @@ from app.domain.errors import AppError
 
 ROOT = Path(__file__).resolve().parent.parent
 log = structlog.get_logger()
+
+
+async def _pause(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
+def _startup_retryable(exc: BaseException) -> bool:
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        return True
+    return type(exc).__name__ in {"OperationalError", "InterfaceError", "DBAPIError", "TimeoutError"}
 
 
 def _database_kind() -> str:
@@ -41,16 +52,31 @@ async def lifespan(app: FastAPI):
 
     async def initialize():
         nonlocal runtime
-        try:
-            async with asyncio.timeout(get_settings().startup_timeout_seconds):
-                runtime = await build_runtime()
-            app.state.startup_status = "ready"
-            log.info("backend_ready", store=runtime.store.kind, database=_database_kind(), langfuse=runtime.langfuse_on)
-        except Exception as exc:
-            app.state.startup_status = "failed"
-            # Database exceptions may contain connection credentials.
-            log.error("backend_initialization_failed", error=type(exc).__name__)
-            raise
+        settings = get_settings()
+        deadline = monotonic() + settings.startup_timeout_seconds
+        delay = 2.0
+        while True:
+            remaining = deadline - monotonic()
+            try:
+                if remaining <= 0:
+                    raise TimeoutError("startup deadline")
+                # One attempt must finish quickly so a closed database can be retried
+                # after the tunnel starts listening.
+                async with asyncio.timeout(min(25, remaining)):
+                    runtime = await build_runtime()
+                app.state.startup_status = "ready"
+                log.info("backend_ready", store=runtime.store.kind, database=_database_kind(), langfuse=runtime.langfuse_on)
+                return
+            except Exception as exc:
+                retry = _startup_retryable(exc) and monotonic() < deadline
+                if not retry:
+                    app.state.startup_status = "failed"
+                    # Database exceptions may contain connection credentials.
+                    log.error("backend_initialization_failed", error=type(exc).__name__)
+                    raise
+                log.warning("startup_attempt_failed", error=type(exc).__name__)
+                await _pause(min(delay, max(0.0, deadline - monotonic())))
+                delay = min(delay * 1.5, 8.0)
 
     async def warmup():
         try:

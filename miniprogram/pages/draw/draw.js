@@ -1,4 +1,5 @@
 const api = require("../../utils/api")
+const cache = require("../../utils/cache")
 const dialog = require("../../utils/dialog")
 const deck = require("../../utils/deck")
 const { localize } = require("../../utils/images")
@@ -155,24 +156,42 @@ Page({
     if (!offline && ritual.significator && ritual.significator.image) {
       localize(ritual.significator.image).catch(() => {})
     }
+    const cached = cache.peek("spreads")
+    let shown = !!(cached && this.applySpread(cached, ritual))
+    if (!shown) this.setData({ ready: false })
     try {
-      const data = await api.get("/spreads")
-      const spreads = data.spreads || []
-      const spread = spreads.find((item) => item.id === ritual.spreadId)
-      if (!spread) throw new Error("牌阵不存在")
-      const meta = this.spreadMeta(spread, ritual.recommendations || [])
-      this.setData({ spreads, ready: true, motion: "page-enter", ribbon: this.makeRibbon(ritual), ...meta })
-      this.commitSlots(this.makeSlots(spread))
-      if (!offline && !ritual.drawId) {
-        try {
-          await this.createDraw()
-        } catch (error) {
-          this.setData({ mode: "offline", status: error.message })
-        }
+      const result = await cache.revalidate("spreads", {
+        stamp: "/spreads/revision",
+        load: async () => {
+          const data = await api.get("/spreads")
+          return data.spreads || []
+        },
+      })
+      if (!shown || result.fresh) {
+        if (!this.applySpread(result.body, ritual)) throw new Error("牌阵不存在")
+        shown = true
       }
     } catch (error) {
-      this.setData({ loadError: error.message || "牌阵加载失败", ready: false })
+      if (!shown) {
+        this.setData({ loadError: error.message || "牌阵加载失败", ready: false })
+        return
+      }
     }
+    if (!offline && !ritual.drawId) {
+      try {
+        await this.createDraw()
+      } catch (error) {
+        this.setData({ mode: "offline", status: error.message })
+      }
+    }
+  },
+  applySpread(spreads, ritual) {
+    const spread = (spreads || []).find((item) => item.id === ritual.spreadId)
+    if (!spread) return false
+    const meta = this.spreadMeta(spread, ritual.recommendations || [])
+    this.setData({ spreads, ready: true, motion: "page-enter", loadError: "", ribbon: this.makeRibbon(ritual), ...meta })
+    this.commitSlots(this.makeSlots(spread))
+    return true
   },
   spreadMeta(spread, recommendations) {
     const list = recommendations || this.data.recommendations
@@ -523,10 +542,25 @@ Page({
       if (after) after()
     }, 680)
   },
-  async ensureCatalog() {
-    if (this.data.catalog.length) return
-    const data = await api.get("/cards")
-    this.setData({ catalog: data.cards || [] })
+  ensureCatalog() {
+    if (this._cardsTask) return this._cardsTask
+    this._cardsTask = this.loadCards().catch((error) => {
+      this._cardsTask = null
+      throw error
+    })
+    return this._cardsTask
+  },
+  async loadCards() {
+    const cached = cache.peek("cards")
+    if (cached && cached.length && !this.data.catalog.length) this.setData({ catalog: cached })
+    const result = await cache.revalidate("cards", {
+      stamp: "/cards/revision",
+      load: async () => {
+        const data = await api.get("/cards")
+        return data.cards || []
+      },
+    })
+    if (!cached || result.fresh || !this.data.catalog.length) this.setData({ catalog: result.body || [] })
   },
   async openSheet(index) {
     const slot = this.data.slots[index]
@@ -615,12 +649,19 @@ Page({
   },
   async searchServer(query) {
     try {
-      const data = await api.get("/cards", { q: query })
+      await this.ensureCatalog()
       if (query !== this.data.query.trim()) return
-      const matches = (data.cards || []).slice(0, 8).map((card) => ({
-        ...card,
-        used: this.isUsed(card.id),
-      }))
+      const needle = query.trim().toLowerCase()
+      const matches = (this.data.catalog || [])
+        .filter((card) => {
+          const hay = [card.name_zh, card.name_en, card.label, String(card.number), card.id]
+            .concat(card.aliases || [])
+            .join("\n")
+            .toLowerCase()
+          return hay.includes(needle)
+        })
+        .slice(0, 8)
+        .map((card) => ({ ...card, used: this.isUsed(card.id) }))
       this.setData({ matches, searching: false })
     } catch (error) {
       this.setData({ matches: [], searching: false })
