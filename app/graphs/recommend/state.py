@@ -14,6 +14,7 @@ class Intent(BaseModel):
     options: list[str] = Field(default_factory=list)
     needs_clarification: bool = False
     clarification_question: str | None = None
+    short_question: str = ""
 
 
 class RerankItem(BaseModel):
@@ -26,7 +27,6 @@ class RerankResult(BaseModel):
 
 
 class SpreadChoice(BaseModel):
-    focus: str = ""
     items: list[RerankItem] = Field(default_factory=list)
 
 

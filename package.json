@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node deploy/start-backend.js",
+    "dev:web": "npm run dev:web --prefix clients",
     "db": "node deploy/start-home.js"
   }
 }

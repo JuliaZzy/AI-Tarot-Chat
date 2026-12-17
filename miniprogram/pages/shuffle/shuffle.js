@@ -12,19 +12,33 @@ Page({
     spreadId: "",
     sessionId: "",
     drawId: "",
+    drawToken: "",
     shuffled: false,
     shuffling: false,
     busy: false,
     leaving: false,
     deckPose: "",
     note: "",
+    leaves: [
+      { id: "c0", i: 0 },
+      { id: "c1", i: 1 },
+      { id: "c2", i: 2 },
+      { id: "c3", i: 3 },
+      { id: "c4", i: 4 },
+      { id: "c5", i: 5 },
+      { id: "c6", i: 6 },
+      { id: "c7", i: 7 },
+      { id: "c8", i: 8 },
+      { id: "c9", i: 9 },
+    ],
   },
   onLoad() {
     this.bootstrap()
   },
   onUnload() {
     this._left = true
-    if (this._fanTimer) clearTimeout(this._fanTimer)
+    this._motionGen = (this._motionGen || 0) + 1
+    if (this._motionTimer) clearTimeout(this._motionTimer)
     if (this._leaveTimer) clearTimeout(this._leaveTimer)
   },
   bootstrap() {
@@ -42,6 +56,7 @@ Page({
       spreadName: ritual.spreadName || "洗牌",
       sessionId: ritual.sessionId || "",
       drawId: ritual.drawId || "",
+      drawToken: ritual.drawToken || "",
       loadError: "",
       ready: true,
       motion: "page-enter",
@@ -78,6 +93,7 @@ Page({
     this._initialShuffleReady = data.state === "shuffled"
     const ritual = getApp().globalData.ritual || {}
     ritual.drawId = data.draw_id
+    ritual.drawToken = data.token || ""
     ritual.sessionId = data.session_id
     ritual.cut = false
     ritual.significator = null
@@ -86,29 +102,43 @@ Page({
     getApp().globalData.ritual = ritual
     this.setData({
       drawId: data.draw_id,
+      drawToken: data.token || "",
       sessionId: data.session_id,
       shuffled: false,
     })
   },
-  fanDeck() {
+  playShuffle() {
     if (this.data.deckPose === "cutting" || this.data.leaving) return
-    if (this._fanTimer) clearTimeout(this._fanTimer)
-    const open = () => {
-      this.setData({ deckPose: "fanned" })
-      this._fanTimer = setTimeout(() => {
-        if (this.data.deckPose === "fanned") this.setData({ deckPose: "" })
-      }, 720)
+    this._motionGen = (this._motionGen || 0) + 1
+    const gen = this._motionGen
+    // Two riffles: split into two hands, cascade the cards together, snap the deck square.
+    const steps = [
+      ["split", 520],
+      ["riffle", 980],
+      ["bridge", 280],
+      ["square", 460],
+      ["splitB", 520],
+      ["riffleB", 980],
+      ["bridge", 280],
+      ["square", 460],
+      ["", 360],
+    ]
+    const run = (index) => {
+      if (this._left || this._motionGen !== gen || this.data.leaving) return
+      const step = steps[index]
+      this.setData({ deckPose: step[0] })
+      this._motionTimer = setTimeout(() => {
+        if (this._left || this._motionGen !== gen || this.data.leaving) return
+        const next = index + 1
+        if (next < steps.length) run(next)
+        else if (this.data.shuffling) run(0)
+      }, step[1])
     }
-    if (this.data.deckPose === "fanned") {
-      this.setData({ deckPose: "" })
-      this._fanTimer = setTimeout(open, 80)
-      return
-    }
-    open()
+    run(0)
   },
   async shuffle() {
     if (this.data.leaving || this._shuffleLock) return
-    this.fanDeck()
+    this.playShuffle()
     this._shuffleLock = true
     this.setData({ shuffling: true, shuffled: false, note: "正在洗牌，请稍候…" })
     try {
@@ -116,7 +146,13 @@ Page({
       if (this._initialShuffleReady) {
         this._initialShuffleReady = false
       } else {
-        await api.post(`/draws/${this.data.drawId}/shuffle`)
+        const data = await api.post(`/draws/${this.data.drawId}/shuffle`, { token: this.data.drawToken })
+        if (data.token) {
+          const ritual = getApp().globalData.ritual || {}
+          ritual.drawToken = data.token
+          getApp().globalData.ritual = ritual
+          this.setData({ drawToken: data.token })
+        }
       }
       if (!this._left && !this.data.leaving) this.setData({ shuffled: true, note: "洗好了。可以再洗，或切牌" })
     } catch (error) {
@@ -132,8 +168,9 @@ Page({
     if (!this.data.drawId) return api.fail("抽牌还没准备好")
     this.setData({ busy: true })
     try {
-      const data = await api.post(`/draws/${this.data.drawId}/cut`, {})
-      if (this._fanTimer) clearTimeout(this._fanTimer)
+      const data = await api.post(`/draws/${this.data.drawId}/cut`, { token: this.data.drawToken })
+      this._motionGen = (this._motionGen || 0) + 1
+      if (this._motionTimer) clearTimeout(this._motionTimer)
       const significator = data.significator
         ? {
             card_id: data.significator.card_id,
@@ -144,6 +181,7 @@ Page({
         : null
       const ritual = getApp().globalData.ritual || {}
       ritual.drawId = this.data.drawId
+      ritual.drawToken = data.token || this.data.drawToken
       ritual.sessionId = this.data.sessionId
       ritual.cut = true
       ritual.significator = significator

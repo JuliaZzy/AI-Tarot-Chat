@@ -15,23 +15,23 @@ def _prompt(name: str) -> str:
     return (PROMPTS / name).read_text(encoding="utf-8").strip()
 
 
-OPENING = _prompt("reading_open_v1.md")
-FORMAT_MULTI = _prompt("reading_multi_v1.md")
-FORMAT_SINGLE = _prompt("reading_single_v1.md")
-FORMAT_COMPACT = _prompt("reading_compact_v1.md")
-CLOSING = _prompt("reading_close_v1.md")
-FOLLOW = _prompt("reading_follow_v1.md")
+OPENING = _prompt("reading_open.md")
+FORMAT_MULTI = _prompt("reading_multi.md")
+FORMAT_SINGLE = _prompt("reading_single.md")
+FORMAT_COMPACT = _prompt("reading_compact.md")
+CLOSING = _prompt("reading_close.md")
+FOLLOW = _prompt("reading_follow.md")
 HELP_LINES = (
     "全国统一心理援助热线：12356。\n"
     "遇到紧急危险，请拨打 120（急救）或 110（报警）。\n"
     "也请联系身边信得过的亲友，请他们陪在身边。"
 )
-CRISIS_TEMPLATE = _prompt("crisis_v1.md").replace("{{help}}", HELP_LINES)
-INTENT_PROMPT = _prompt("intent_v1.md")
-CHOOSE_PROMPT = _prompt("choose_v1.md")
-SUMMARY_PROMPT = _prompt("summary_v1.md")
-CONSOLIDATE_PROMPT = _prompt("consolidate_v1.md")
-PROMPT_VERSION = "reading_v2"
+CRISIS_TEMPLATE = _prompt("crisis.md").replace("{{help}}", HELP_LINES)
+INTENT_PROMPT = _prompt("intent.md")
+CHOOSE_PROMPT = _prompt("choose.md")
+SUMMARY_PROMPT = _prompt("summary.md")
+CONSOLIDATE_PROMPT = _prompt("consolidate.md")
+PROMPT_VERSION = "reading_v3"
 
 
 def system_for(card_count: int | None, card_style: str = "full") -> str:

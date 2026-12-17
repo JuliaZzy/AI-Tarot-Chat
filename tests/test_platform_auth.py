@@ -14,11 +14,24 @@ async def test_guest_resume_and_isolation(client):
     draw = await client.post('/draws', headers=headers, json={'question': '今天如何', 'spread_id': 'single_card'})
     assert draw.status_code == 200
     draw_id = draw.json()['draw_id']
-    assert (await client.post(f'/draws/{draw_id}/shuffle', headers=headers)).status_code == 200
-    assert (await client.post(f'/draws/{draw_id}/pick', headers=headers, json={'numbers': [8]})).status_code == 200
+    shuffled = await client.post(f'/draws/{draw_id}/shuffle', headers=headers, json={'token': draw.json()['token']})
+    assert shuffled.status_code == 200
+    picked = await client.post(
+        f'/draws/{draw_id}/pick',
+        headers=headers,
+        json={'token': shuffled.json()['token'], 'numbers': [8]},
+    )
+    assert picked.status_code == 200
     resumed = await client.post('/auth/guest', json={'resume_key': data['resume_key']})
     assert resumed.status_code == 200
-    history = await client.get('/history/draws', headers={'Authorization': 'Bearer ' + resumed.json()['access_token']})
+    history = None
+    resumed_headers = {'Authorization': 'Bearer ' + resumed.json()['access_token']}
+    for _ in range(80):
+        history = await client.get('/history/draws', headers=resumed_headers)
+        draws = history.json()['draws']
+        if draws and draws[0]['id'] == draw.json()['draw_id']:
+            break
+        await asyncio.sleep(0.02)
     assert history.json()['draws'][0]['id'] == draw.json()['draw_id']
     other = (await client.post('/auth/guest', json={})).json()
     other_headers = {'Authorization': 'Bearer ' + other['access_token']}

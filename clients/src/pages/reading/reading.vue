@@ -25,31 +25,37 @@
 
   <template v-if="hasReading">
     <view class="articles">
-      <template v-if="showSplit">
-        <template v-for="(item, index) in cards" :key="item.index">
-          <view v-if="cardNotes[index]" class="article rise" :style="&quot;animation-delay: &quot; + (item.delay) + &quot;ms&quot;">
-            <view class="card-line">
-              <text class="card-no mono">{{item.index}}</text>
-              <text class="card-pos">{{item.position}}</text>
-              <text class="card-dot">·</text>
-              <text class="card-name serif">{{item.name}}</text>
-              <text class="card-side">（{{item.side}}）</text>
-            </view>
-            <rich-text class="rich" :nodes="(cardNodes[index])" />
-          </view>
-        </template>
-      </template>
-      <view v-else-if="cardSection" class="article rise">
-        <text class="article-title serif">{{cardSectionTitle}}</text>
-        <rich-text class="rich" :nodes="(cardSectionNodes)" />
-      </view>
-
       <view class="summary rise" :style="&quot;animation-delay: &quot; + (summaryDelay) + &quot;ms&quot;">
         <view class="summary-head">
           <text class="article-title serif">综合星象指引</text>
           <text class="spark">✦</text>
         </view>
         <rich-text class="rich" :nodes="(overallNodes)" />
+      </view>
+
+      <template v-if="showSplit">
+        <template v-for="(item, index) in cards" :key="item.index">
+          <view v-if="cardNotes[index]" :class="&quot;article fold rise &quot; + (item.open ? 'open' : '')" :style="&quot;animation-delay: &quot; + (item.delay) + &quot;ms&quot;">
+            <view class="card-line" hover-class="pressed" :data-index="(index)" @tap="toggleCard">
+              <view class="card-id">
+                <text class="card-no mono">{{item.index}}</text>
+                <text class="card-pos">{{item.position}}</text>
+                <text class="card-dot">·</text>
+                <text class="card-name serif">{{item.name}}</text>
+                <text class="card-side">（{{item.side}}）</text>
+              </view>
+              <text class="fold-mark">›</text>
+            </view>
+            <rich-text v-if="item.open" class="rich" :nodes="(cardNodes[index])" />
+          </view>
+        </template>
+      </template>
+      <view v-else-if="cardSection" :class="&quot;article fold rise &quot; + (cardSectionOpen ? 'open' : '')" style="animation-delay: 80ms">
+        <view class="card-line" hover-class="pressed" @tap="toggleSection">
+          <text class="article-title serif">逐张解读</text>
+          <text class="fold-mark">›</text>
+        </view>
+        <rich-text v-if="cardSectionOpen" class="rich" :nodes="(cardSectionNodes)" />
       </view>
     </view>
   </template>
@@ -122,13 +128,14 @@ const definition = definePage({
     cardSectionTitle: "",
     cardSectionNodes: [],
     showSplit: false,
+    cardSectionOpen: false,
     hasReading: false,
     followOpen: false,
     followQuestion: "",
     busy: false,
     followClosing: false,
     waitLabel: "",
-    summaryDelay: 80,
+    summaryDelay: 0,
     motion: "",
   },
   onUnload() {
@@ -153,19 +160,18 @@ const definition = definePage({
     const overall = [parsed.overall || "牌面已经连成一个整体。"].concat(parsed.advice || []).filter(Boolean).join("\n\n")
     let seen = 0
     const shown = cards.map((card, index) => {
-      const delay = cardNotes[index] ? seen * 40 : 0
+      const delay = cardNotes[index] ? 80 + seen * 40 : 0
       if (cardNotes[index]) seen += 1
-      return { ...card, delay }
+      return { ...card, delay, open: false }
     })
     const filled = cardNotes.filter(Boolean).length
-    const blocks = filled === cards.length && filled >= 1 ? seen : parsed.cards ? 1 : 0
     this.setData({
       question: view.question || "",
       spreadName: view.spreadName || "",
       sessionId: view.sessionId || "",
       drawId: view.drawId || "",
       motion: this.data.motion === "page-leave" ? "page-leave" : "page-enter",
-      summaryDelay: blocks * 40 + 80,
+      summaryDelay: 0,
       cards: shown,
       followups: decorateFollowups(view.followups),
       overall,
@@ -177,6 +183,7 @@ const definition = definePage({
       cardSectionTitle: cards.map((card) => `${card.index} ${card.position} · ${card.name}（${card.side}）`).join("  ·  ") || "牌面",
       cardSectionNodes: toNodes(parsed.cards, { color: "#c1c8c5" }),
       showSplit: filled === cards.length && filled >= 1,
+      cardSectionOpen: false,
       hasReading: !!view.content,
       followOpen: false,
       followQuestion: "",
@@ -201,6 +208,15 @@ const definition = definePage({
     }, 680)
   },
   noop() {},
+  toggleCard(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const card = this.data.cards[index]
+    if (!card) return
+    this.setData({ [`cards[${index}].open`]: !card.open })
+  },
+  toggleSection() {
+    this.setData({ cardSectionOpen: !this.data.cardSectionOpen })
+  },
   onFollow(e) {
     this.setData({ followQuestion: e.detail.value })
   },
@@ -359,11 +375,36 @@ export default definition
 .card-line {
   display: flex;
   align-items: center;
+  gap: 12rpx;
+  width: 100%;
+}
+
+.card-id {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8rpx 12rpx;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.fold-mark {
+  flex: none;
+  display: inline-block;
+  color: #e9c176;
+  font-size: 36rpx;
+  line-height: 40rpx;
+  transform: rotate(0deg);
+  transition: transform 0.2s ease;
+}
+
+.fold.open .card-line {
   padding-bottom: 16rpx;
   border-bottom: 1px solid rgba(233, 193, 118, 0.22);
+}
+
+.fold.open .fold-mark {
+  transform: rotate(90deg);
 }
 
 .card-no {

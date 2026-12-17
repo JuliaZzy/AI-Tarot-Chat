@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     llm_max_concurrency: int = Field(default=8, gt=0)
     llm_temperature: float = 0.7
     llm_timeout_seconds: float = Field(default=120, gt=0)
-    prompt_version: str = "reading_v2"
+    prompt_version: str = "reading_v3"
 
     session_idle_minutes: int = Field(default=30, gt=0)
     rate_limit_per_minute: int = Field(default=30, gt=0)
@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     wechat_app_secret: str = ""
     jwt_secret: str = "dev-only-change-me-please-use-32b"
     jwt_days: int = Field(default=7, gt=0)
+    deck_key: str = ""
     douyin_app_id: str = ""
     douyin_app_secret: str = ""
     cors_origins: list[str] = ["https://localhost", "http://localhost"]

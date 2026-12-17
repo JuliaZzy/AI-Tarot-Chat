@@ -3,22 +3,33 @@ const cache = require("../../utils/cache")
 const music = require("../../utils/music")
 const { cached, localize } = require("../../utils/images")
 
-const SUGGESTIONS = [
-  { label: "近期感情走向", text: "近期这段感情会如何发展，我需要注意什么？" },
-  { label: "事业与转型", text: "最近在考虑是否转换赛道，未来三个月我的主业与副业发展会如何？" },
-  { label: "二选一抉择", text: "我正在两个选择之间犹豫，哪一条更适合我现在的处境？" },
+const CRISIS_WORDS = ["自杀", "自尽", "自残", "轻生", "结束生命", "不想活", "活不下去", "割腕", "跳楼", "kill myself", "suicide", "self-harm", "end my life", "没有活着的意义", "活着没意思", "伤害自己", "不想醒过来", "结束一切"]
+
+const CRISIS_MESSAGE = "听起来你现在可能非常难受。塔罗在这个时候帮不上忙，我也不会用牌去解释这些。\n\n请先联系一位你信任的人，让他们陪着你。\n全国统一心理援助热线：12356。\n遇到紧急危险，请拨打 120（急救）或 110（报警）。\n\n你不是一个人扛着这些。先让自己安全，比任何解读都重要。"
+
+function looksLikeCrisis(text) {
+  const folded = String(text || "").toLowerCase()
+  if (folded.includes("想死") && !folded.includes("想死机")) return true
+  return CRISIS_WORDS.some((word) => folded.includes(word))
+}
+
+const CATALOG_IDS = [
+  "single_card",
+  "three_card_time",
+  "career_5",
+  "celtic_cross",
 ]
 
-const CATEGORIES = [
-  { id: "relationship", label: "爱情" },
-  { id: "career", label: "事业" },
-  { id: "decision", label: "抉择" },
-  { id: "trend", label: "趋势" },
-  { id: "self", label: "自我" },
-  { id: "daily", label: "日常" },
-  { id: "general", label: "通用" },
-  { id: "long_term", label: "长期" },
-]
+// const CATEGORIES = [
+//   { id: "relationship", label: "爱情" },
+//   { id: "career", label: "事业" },
+//   { id: "decision", label: "抉择" },
+//   { id: "trend", label: "趋势" },
+//   { id: "self", label: "自我" },
+//   { id: "daily", label: "日常" },
+//   { id: "general", label: "通用" },
+//   { id: "long_term", label: "长期" },
+// ]
 
 function cardOf(spread) {
   const image = api.media(spread.image || "")
@@ -36,29 +47,38 @@ function cardOf(spread) {
 }
 
 function groupSpreads(spreads) {
-  const buckets = {}
-  CATEGORIES.forEach((item) => {
-    buckets[item.id] = []
+  const byId = {}
+  ;(spreads || []).forEach((spread) => {
+    byId[spread.id] = spread
   })
-  const extra = []
-  spreads.forEach((spread) => {
-    const topic = (spread.topics && spread.topics[0]) || ""
-    const card = cardOf(spread)
-    if (buckets[topic]) buckets[topic].push(card)
-    else extra.push(card)
-  })
-  const groups = CATEGORIES
-    .map((item) => ({ id: item.id, label: item.label, spreads: buckets[item.id] }))
-    .filter((item) => item.spreads.length)
-  if (extra.length) groups.push({ id: "other", label: "其他", spreads: extra })
-  return groups
+  const cards = CATALOG_IDS.map((id) => byId[id]).filter(Boolean).map(cardOf)
+  if (!cards.length) return []
+  return [{ id: "catalog", label: "", spreads: cards }]
 }
+
+// function groupSpreads(spreads) {
+//   const buckets = {}
+//   CATEGORIES.forEach((item) => {
+//     buckets[item.id] = []
+//   })
+//   const extra = []
+//   spreads.forEach((spread) => {
+//     const topic = (spread.topics && spread.topics[0]) || ""
+//     const card = cardOf(spread)
+//     if (buckets[topic]) buckets[topic].push(card)
+//     else extra.push(card)
+//   })
+//   const groups = CATEGORIES
+//     .map((item) => ({ id: item.id, label: item.label, spreads: buckets[item.id] }))
+//     .filter((item) => item.spreads.length)
+//   if (extra.length) groups.push({ id: "other", label: "其他", spreads: extra })
+//   return groups
+// }
 
 Page({
   data: {
-    suggestions: SUGGESTIONS,
-    selectedChip: -1,
     question: "",
+    hasPrompt: false,
     modal: false,
     step: "ask",
     recId: "",
@@ -66,6 +86,7 @@ Page({
     clarifyAnswer: "",
     crisisMessage: "",
     busy: false,
+    waitLabel: "正在推荐牌阵",
     modalClosing: false,
     catalog: false,
     catalogClosing: false,
@@ -87,18 +108,32 @@ Page({
   openAsk() {
     if (this.data.modal || this.data.modalClosing) return
     if (this._modalTimer) clearTimeout(this._modalTimer)
-    this.setData({ modal: true, modalClosing: false, step: "ask" })
+    this.setData({
+      modal: true,
+      modalClosing: false,
+      step: "ask",
+      hasPrompt: !!String(this.data.question || "").trim(),
+    })
   },
   closeModal() {
     if (this.data.busy || this.data.modalClosing || !this.data.modal) return
     this.setData({ modalClosing: true })
     this._modalTimer = setTimeout(() => {
-      this.setData({ modal: false, modalClosing: false, step: "ask", recId: "", clarifyAnswer: "", crisisMessage: "" })
+      this.setData({
+      modal: false,
+      modalClosing: false,
+      step: "ask",
+      recId: "",
+      clarifyAnswer: "",
+      crisisMessage: "",
+      hasPrompt: !!String(this.data.question || "").trim(),
+    })
     }, 680)
   },
   noop() {},
   openCatalog() {
-    if (this.data.catalog || this.data.catalogClosing || this.data.step === "crisis") return
+    if (this.data.busy || this.data.catalog || this.data.catalogClosing || this.data.step === "crisis") return
+    if (this.missingPrompt()) return
     if (this._catalogTimer) clearTimeout(this._catalogTimer)
     this.setData({ catalog: true, catalogClosing: false })
     this.loadCatalog()
@@ -190,7 +225,7 @@ Page({
       this.setData({ catalog: false, catalogClosing: false })
     }, 560)
   },
-  pickSpread(e) {
+  async pickSpread(e) {
     const id = e.currentTarget.dataset.id
     let card = null
     ;(this.data.groups || []).some((group) => {
@@ -204,6 +239,18 @@ Page({
       this.closeCatalog()
       return
     }
+    if (looksLikeCrisis(question)) {
+      if (this._catalogTimer) clearTimeout(this._catalogTimer)
+      this.setData({
+        catalog: false,
+        catalogClosing: false,
+        modal: true,
+        modalClosing: false,
+        step: "crisis",
+        crisisMessage: CRISIS_MESSAGE,
+      })
+      return
+    }
     getApp().globalData.ritual = {
       question,
       intent: null,
@@ -212,6 +259,7 @@ Page({
       spreadId: card.id,
       spreadName: card.name,
       drawId: "",
+      drawToken: "",
       sessionId: "",
       cut: false,
       significator: null,
@@ -232,24 +280,25 @@ Page({
     wx.navigateTo({ url: "/pages/shuffle/shuffle" })
   },
   onQuestion(e) {
-    this.setData({ question: e.detail.value, selectedChip: -1 })
+    const question = e.detail.value
+    this.setData({ question, hasPrompt: !!String(question || "").trim() })
   },
   onClarify(e) {
-    this.setData({ clarifyAnswer: e.detail.value })
+    const clarifyAnswer = e.detail.value
+    this.setData({ clarifyAnswer, hasPrompt: !!String(clarifyAnswer || "").trim() })
   },
-  onChip(e) {
-    const index = Number(e.currentTarget.dataset.index)
-    const item = SUGGESTIONS[index]
-    this.setData({ selectedChip: index, question: item.text })
+  missingPrompt() {
+    const asking = this.data.step === "clarify"
+    const text = String(asking ? this.data.clarifyAnswer : this.data.question || "").trim()
+    if (text) return false
+    api.fail(asking ? "请补充说明" : "请输入您的困惑或问题")
+    return true
   },
   async recommend() {
     if (this.data.busy) return
+    if (this.missingPrompt()) return
     const asking = this.data.step === "clarify"
-    const text = (asking ? this.data.clarifyAnswer : this.data.question).trim()
-    if (!text) {
-      api.fail(asking ? "请补充说明" : "请输入你想了解的内容")
-      return
-    }
+    const text = String(asking ? this.data.clarifyAnswer : this.data.question).trim()
     this.setData({ busy: true })
     try {
       const data = asking
@@ -261,6 +310,7 @@ Page({
           clarifyQuestion: data.question,
           recId: data.rec_id,
           clarifyAnswer: "",
+          hasPrompt: false,
         })
         return
       }
@@ -279,6 +329,7 @@ Page({
         spreadId: "",
         spreadName: "",
         drawId: "",
+        drawToken: "",
         sessionId: "",
         cut: false,
         significator: null,

@@ -36,15 +36,19 @@ def test_choice_keeps_only_catalog_ids():
     assert empty["recommendations"] == []
 
 
-def test_focus_keeps_the_model_line_and_falls_back_to_the_question():
+def test_focus_uses_a_short_question_only_when_the_original_is_long():
     kept = finalize(
         {
             "recommendations": [{"spread_id": "single_card", "reason": "看今天"}],
-            "focus": "今天我最该注意的事",
+            "intent": {"short_question": "今天我最该注意的事"},
             "question": "今天怎么样",
         }
     )
-    assert kept["focus"] == "今天我最该注意的事"
-    fallen = focus_line({"focus": "", "question": "未来三个月我的事业与副业发展会如何？"})
-    assert fallen.startswith("未来三个月")
-    assert len(fallen) <= 33
+    assert kept["focus"] == "今天怎么样"
+    long = "我和男朋友最近一直在吵架，他说我太敏感，我想知道这段关系还能不能继续。"
+    line = focus_line({"question": long, "intent": {"short_question": "「我和他之间的问题，该如何走下去？」"}})
+    assert line == "我和他之间的问题，该如何走下去？"
+    assert 15 <= len(line) <= 20
+    missing = focus_line({"question": long, "intent": {}})
+    assert len(missing) == 20
+    assert missing == long[:20]

@@ -19,6 +19,7 @@ dependencies = [
   "pyjwt>=2.9,<3",
   "structlog>=24,<26",
   "langfuse>=3,<4",
+  "cryptography>=43,<47",
 ]
 
 [dependency-groups]

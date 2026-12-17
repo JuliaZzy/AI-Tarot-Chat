@@ -72,17 +72,16 @@ def accepted_choices(items) -> list[dict]:
 
 
 def focus_line(state: dict) -> str:
-    raw = (state.get("focus") or "").strip().strip("“”\"'「」")
-    raw = " ".join(raw.split())
-    if raw:
-        return raw[:36]
     question = " ".join((state.get("question") or "").split())
-    extras = [str(item).strip() for item in (state.get("clarifications") or []) if str(item).strip()]
-    text = f"{question}；{extras[-1]}" if question and extras else (question or (extras[-1] if extras else ""))
-    text = " ".join(text.split())
-    if len(text) > 32:
-        text = text[:32].rstrip("，,。；;：、 ") + "…"
-    return text or "此刻最想问清的一件事"
+    extras = [" ".join(str(item).split()) for item in (state.get("clarifications") or []) if str(item).strip()]
+    source = f"{question}；{extras[-1]}" if question and extras else (question or (extras[-1] if extras else ""))
+    if not source:
+        return "此刻最想问清的一件事"
+    if len(source) <= 20:
+        return source
+    short = (state.get("intent") or {}).get("short_question") or ""
+    short = " ".join(short.strip().strip("“”\"'「」").split())
+    return (short or source)[:20]
 
 
 async def choose_spreads(state: dict, config) -> dict:
@@ -93,15 +92,13 @@ async def choose_spreads(state: dict, config) -> dict:
         .replace("{clarifications}", json.dumps(state.get("clarifications") or [], ensure_ascii=False))
         .replace("{intent}", json.dumps(state.get("intent") or {}, ensure_ascii=False))
     )
-    focus = ""
     try:
         result = await ainvoke_structured(llm, SpreadChoice, prompt, config)
         items = result.items
-        focus = (result.focus or "").strip()
     except Exception:
         log.warning("choose_failed")
         items = []
-    return {"recommendations": accepted_choices(items), "focus": focus}
+    return {"recommendations": accepted_choices(items)}
 
 
 def finalize(state: dict) -> dict:

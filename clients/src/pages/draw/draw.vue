@@ -19,6 +19,8 @@
       <view :class="&quot;mode-item &quot; + (mode === 'offline' ? 'on' : '')" data-mode="offline" @tap="onMode">线下实体牌录入</view>
     </view>
 
+    <view class="table-bed">
+      <table-stage></table-stage>
     <view class="deck-window" @touchstart="onDeckStart" @touchend="onDeckEnd">
     <view :class="&quot;deck-track &quot; + (mode === 'offline' ? 'show-offline' : '')">
     <view class="deck-pane">
@@ -105,6 +107,7 @@
     </view>
     </view>
     </view>
+    </view>
 
     <view v-if="complete" class="panel rise">
       <button class="btn-primary block" hover-class="pressed" :disabled="(busy)" @tap="interpret">查看牌面解析</button>
@@ -186,69 +189,16 @@
 <script>
 import { definePage } from '../../platform/legacy'
 import C0 from '../../components/nav-bar/nav-bar.vue'
-import C1 from '../../components/card-face/card-face.vue'
-import C2 from '../../components/card-back/card-back.vue'
-import C3 from '../../components/ritual-wait/ritual-wait.vue'
-import C4 from '../../components/veil/veil.vue'
+import C1 from '../../components/table-stage/table-stage.vue'
+import C2 from '../../components/card-face/card-face.vue'
+import C3 from '../../components/card-back/card-back.vue'
+import C4 from '../../components/ritual-wait/ritual-wait.vue'
+import C5 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
 import cache from "../../utils/cache"
 import dialog from "../../utils/dialog"
 import deck from "../../utils/deck"
 import { localize } from "../../utils/images"
-
-const GROUPS = [
-  { id: "major", name: "大阿卡纳" },
-  { id: "wands", name: "权杖" },
-  { id: "cups", name: "圣杯" },
-  { id: "swords", name: "宝剑" },
-  { id: "pentacles", name: "星币" },
-]
-
-function sideText(orientation) {
-  return orientation === "reversed" ? "逆位" : "正位"
-}
-
-function readingCards(slots, significator) {
-  const cards = slots.map((slot) => ({
-    index: slot.index,
-    position: slot.name,
-    name: slot.card.name,
-    orientation: slot.card.orientation,
-    side: sideText(slot.card.orientation),
-    image: slot.card.image,
-    hint: slot.hint,
-  }))
-  if (!significator) return cards
-  return [
-    {
-      index: "01",
-      position: "指示牌",
-      name: significator.name,
-      orientation: significator.orientation,
-      side: sideText(significator.orientation),
-      image: significator.image,
-      hint: "切牌后取出的第 1 张，作为这次的主题",
-    },
-    ...cards.map((card, index) => ({ ...card, index: String(index + 2).padStart(2, "0") })),
-  ]
-}
-
-function parseNumbers(raw) {
-  const parts = String(raw || "")
-    .trim()
-    .split(/[\s,，、]+/)
-    .filter(Boolean)
-  if (!parts.length) return { error: "请输入 1 到 78 的数字" }
-  const numbers = []
-  for (const part of parts) {
-    if (!/^\d+$/.test(part)) return { error: "请输入 1 到 78 的数字，多个用空格或逗号分开" }
-    const number = Number(part)
-    if (number < 1 || number > 78) return { error: "请输入 1 到 78 的数字" }
-    numbers.push(number)
-  }
-  if (new Set(numbers).size !== numbers.length) return { error: "数字不能重复" }
-  return { numbers }
-}
 
 const GROUPS = [
   { id: "major", name: "大阿卡纳" },
@@ -333,6 +283,7 @@ const definition = definePage({
     sheetClosing: false,
     waitLabel: "",
     drawId: "",
+    drawToken: "",
     sessionId: "",
     number: "",
     numberOpen: false,
@@ -389,6 +340,7 @@ const definition = definePage({
       spreadId: ritual.spreadId,
       mode: offline ? "offline" : "online",
       drawId: offline ? "" : ritual.drawId || "",
+      drawToken: offline ? "" : ritual.drawToken || "",
       sessionId: ritual.sessionId || "",
       significator: offline ? null : ritual.significator || null,
       shuffled: !offline && !!ritual.drawId,
@@ -499,8 +451,14 @@ const definition = definePage({
     if (this.data.intent) payload.intent = this.data.intent
     if (this.data.sessionId) payload.session_id = this.data.sessionId
     const data = await api.post("/draws", payload)
+    const ritual = getApp().globalData.ritual || {}
+    ritual.drawId = data.draw_id
+    ritual.drawToken = data.token || ""
+    ritual.sessionId = data.session_id
+    getApp().globalData.ritual = ritual
     this.setData({
       drawId: data.draw_id,
+      drawToken: data.token || "",
       sessionId: data.session_id,
       shuffled: false,
       cut: false,
@@ -548,6 +506,7 @@ const definition = definePage({
         ...ritual,
         mode: "online",
         drawId: "",
+        drawToken: "",
         cut: false,
         significator: null,
         drawSpent: false,
@@ -569,6 +528,7 @@ const definition = definePage({
       sigTurning: false,
       sigNamed: false,
       drawId: mode === "online" ? ritual.drawId || "" : "",
+      drawToken: mode === "online" ? ritual.drawToken || "" : "",
       sessionId: ritual.sessionId || this.data.sessionId,
       ribbon: this.makeRibbon(mode === "online" ? ritual : null),
       ribbonInto: "",
@@ -592,9 +552,16 @@ const definition = definePage({
     if (known.has(parsed.numbers[0])) return api.fail("这个数字已经抽过")
     this.setData({ busy: true })
     try {
-      const data = await api.post(`/draws/${this.data.drawId}/pick`, { numbers: parsed.numbers })
+      const data = await api.post(`/draws/${this.data.drawId}/pick`, {
+        numbers: parsed.numbers,
+        token: this.data.drawToken,
+      })
       const ritual = getApp().globalData.ritual || {}
       ritual.drawSpent = true
+      if (data.token) {
+        ritual.drawToken = data.token
+        this.setData({ drawToken: data.token })
+      }
       getApp().globalData.ritual = ritual
       const picked = data.state === "picked"
       const numbers = data.numbers || []
@@ -1021,7 +988,8 @@ const definition = definePage({
     }
   },
 })
-definition.components = { "nav-bar": C0, "card-face": C1, "card-back": C2, "ritual-wait": C3, "veil": C4 }
+
+definition.components = { "nav-bar": C0, "table-stage": C1, "card-face": C2, "card-back": C3, "ritual-wait": C4, "veil": C5 }
 export default definition
 </script>
 <style scoped>
@@ -1039,6 +1007,30 @@ export default definition
   flex-direction: column;
   justify-content: center;
   width: 100%;
+  position: relative;
+}
+
+.table-bed {
+  position: relative;
+  margin: 20rpx -40rpx 8rpx;
+}
+
+.table-bed table-stage {
+  pointer-events: none;
+}
+
+.table-bed .deck-window {
+  position: absolute;
+  left: 40rpx;
+  right: 40rpx;
+  top: 16%;
+  z-index: 1;
+}
+
+.mode,
+.panel {
+  position: relative;
+  z-index: 1;
 }
 
 .pending {

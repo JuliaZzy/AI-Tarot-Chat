@@ -76,28 +76,6 @@ function groupCards(cards) {
   }))
 }
 
-const GROUPS = [
-  ["major", "大阿尔卡纳"],
-  ["wands", "权杖"],
-  ["cups", "圣杯"],
-  ["swords", "宝剑"],
-  ["pentacles", "星币"],
-]
-
-function groupCards(cards) {
-  const buckets = {}
-  cards.forEach((card) => {
-    const key = card.arcana === "major" ? "major" : card.suit
-    if (!buckets[key]) buckets[key] = []
-    buckets[key].push(card)
-  })
-  return GROUPS.filter(([id]) => buckets[id] && buckets[id].length).map(([id, title]) => ({
-    id,
-    title,
-    cards: buckets[id],
-  }))
-}
-
 const definition = definePage({
   data: {
     ready: false,
@@ -155,6 +133,7 @@ const definition = definePage({
     this.setData({ using: true })
   },
 })
+
 definition.components = { "nav-bar": C0, "ritual-wait": C1, "card-face": C2, "veil": C3 }
 export default definition
 </script>

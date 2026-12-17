@@ -20,11 +20,17 @@ class DrawIn(BaseModel):
     shuffle: bool = False
 
 
+class ShuffleIn(BaseModel):
+    token: str = Field(min_length=1, max_length=20000)
+
+
 class CutIn(BaseModel):
+    token: str = Field(min_length=1, max_length=20000)
     position: int | None = Field(default=None, ge=1, le=77)
 
 
 class PickIn(BaseModel):
+    token: str = Field(min_length=1, max_length=20000)
     numbers: list[int]
 
 

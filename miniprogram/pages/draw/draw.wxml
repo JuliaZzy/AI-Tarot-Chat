@@ -17,6 +17,8 @@
       <view class="mode-item {{mode === 'offline' ? 'on' : ''}}" data-mode="offline" bindtap="onMode">线下实体牌录入</view>
     </view>
 
+    <view class="table-bed">
+      <table-stage></table-stage>
     <view class="deck-window" bindtouchstart="onDeckStart" bindtouchend="onDeckEnd">
     <view class="deck-track {{mode === 'offline' ? 'show-offline' : ''}}">
     <view class="deck-pane">
@@ -126,6 +128,7 @@
       </view>
     </view>
     <text wx:if="{{!sealed && !complete}}" class="footer">点击空白牌框，放入你抽到的实体牌</text>
+    </view>
     </view>
     </view>
     </view>

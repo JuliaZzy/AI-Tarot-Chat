@@ -67,7 +67,7 @@
 ```mermaid
 flowchart LR
   FE[Next.js 前端] -->|REST / SSE| API[FastAPI]
-  API --> DRAW[抽牌服务<br/>纯函数 + Redis]
+  API --> DRAW[抽牌服务<br/>纯函数 + 加密 token]
   API --> G1[LangGraph<br/>Reading Graph]
   API --> G2[LangGraph<br/>Memory Graph]
   API --> G3[LangGraph<br/>Recommend Graph]
@@ -109,7 +109,7 @@ flowchart LR
 | 模型接入 | langchain-openai（`ChatOpenAI`） | 兼容接口，关闭思考模式 | — | ✅ |
 | 数据库 | PostgreSQL 16 | 事务、JSONB、后续可加 pgvector | — | ✅ |
 | ORM / 迁移 | SQLAlchemy 2.0（async）+ Alembic | 成熟 | SQLModel | ✅ |
-| 缓存 | Redis（redis-py asyncio） | 抽牌状态、会话摘要、锁、限流 | — | ✅ |
+| 缓存 | Redis（redis-py asyncio） | 会话摘要、锁、限流。进行中的牌序不进 Redis | — | ✅ |
 | 数据校验 | Pydantic v2 | FastAPI 与 LangGraph 通用 | — | ✅ |
 | 包管理 | uv | 快 | poetry | ✅ |
 | 日志 | structlog | 结构化日志 | logging | ✅ |
@@ -145,7 +145,7 @@ tarot-backend/
 │  │  ├─ reading/      # state.py  nodes.py  graph.py
 │  │  ├─ memory/       # state.py  nodes.py  graph.py
 │  │  └─ recommend/    # state.py  nodes.py  graph.py
-│  ├─ llm/             # client.py  structured.py  prompts/（system_v1.md 等）
+│  ├─ llm/             # client.py  structured.py  prompts/（summary.md 等）
 │  ├─ memory/          # repository.py  service.py
 │  ├─ recommend/       # index.py
 │  └─ db/              # models.py  session.py  migrations/
@@ -271,7 +271,7 @@ CREATE INDEX ON user_facts (user_id, status);
 
 | Key | 内容 | TTL | 说明 |
 |---|---|---|---|
-| `draw:{draw_id}` | 牌序、每张牌方向、状态（shuffled / cut / picked） | 1 小时 | 牌序只在服务端；丢失则该次抽牌作废 |
+| （已取消）`draw:{draw_id}` | 牌序改放加密 token，由前端来回携带 | 1 小时 | 服务端不保存进行中的牌局；token 过期则该次抽牌作废 |
 | `sess_sum:{session_id}` | 本会话每次解读的摘要列表 | 24 小时 | 丢失时由 messages 重新生成 |
 | `lock:consolidate:{session_id}` | 记忆整理的互斥锁 | 10 分钟 | 与 `sessions.status` 配合防重复 |
 | `rate:{user_id}` | 限流计数 | 1 分钟 | — |
@@ -287,10 +287,10 @@ Alembic 迁移规范、messages 与 readings 的保留期限、用户注销时�
 `created → shuffled（可多次）→ cut（可选）→ picked（锁定）`。`picked` 之后不能再洗牌或重抽，避免对同一问题反复重抽。
 
 ### 7.2 规则 ✅
-- 随机性：`secrets.SystemRandom()`，牌序和正逆位都在服务端生成并保存。洗牌已经把随机性做完。
+- 随机性：`secrets.SystemRandom()`，牌序和正逆位都在服务端生成。洗牌、切牌只在请求内存里计算，加密后放进 token 返回。
 - 洗牌：riffle 与 overhand 随机交替，每轮随机选一个连续区间整段取反方向，最后以一次 riffle 收尾。
-- 前端只拿到被选中的牌。
-- **抽牌结果先落库（`draws`），再调用模型**；解读失败时可对同一次抽牌"重新解读"。
+- 前端只拿到看不懂的 token，以及被选中的牌。
+- **抽完牌后后台写入 `draws`**，接口先返回牌面。同一 `draw_id` 只保留第一次落库结果。解读会等到这行出现。解读失败时可对同一次抽牌"重新解读"。
 - 算法代码在 `app/domain/shuffle.py`。
 
 ### 7.2.1 切牌 ✅ 现状 / ⬜ 发牌方式
@@ -512,7 +512,7 @@ structured_llm = llm.with_structured_output(ConsolidationResult)
 
 用户先写下想问的内容 → 图理解"想算什么" → 把牌阵目录交给模型，选出 2～3 个并各写一句理由 → 校验 id 后返回。问题太模糊时，向用户追问一次再继续。
 
-不再做向量检索、得分重排或默认牌阵兜底。`COUNT_TO_SPREAD`、关键词兜底和 `rerank_v1.md` 都已删除。选牌阵规则在 `app/llm/prompts/choose_v1.md`，目录由 `app/recommend/index.py` 的 `catalog_text()` 从 `SPREADS` 生成。详见 [spreads.md](spreads.md)。
+不再做向量检索、得分重排或默认牌阵兜底。`COUNT_TO_SPREAD`、关键词兜底和 `rerank_v1.md` 都已删除。选牌阵规则在 `app/llm/prompts/choose.md`，目录由 `app/recommend/index.py` 的 `catalog_text()` 从 `SPREADS` 生成。详见 [spreads.md](spreads.md)。
 
 ```mermaid
 flowchart TD
@@ -556,7 +556,7 @@ class RecommendState(TypedDict, total=False):
 | 节点 | 职责 | 调用 LLM | 失败策略 |
 |---|---|---|---|
 | safety_check | 危机判定，复用 Reading Graph 的节点函数 | 否 / 轻量 | 回退到规则结果 |
-| understand_intent | 提取 topic / question_type / time_horizon / options，判断是否需要澄清。规则在 `intent_v1.md` | 是（结构化输出） | 失败 → intent 置空，仍进入选牌阵 |
+| understand_intent | 提取 topic / question_type / time_horizon / options，判断是否需要澄清。规则在 `intent.md` | 是（结构化输出） | 失败 → intent 置空，仍进入选牌阵 |
 | ask_user | `interrupt` 向用户提出一个澄清问题，收到回答后写入 `clarifications` | 否 | 用户跳过 → 空补充，再判一次意图 |
 | choose_spreads | 把目录、问题、补充和意图交给模型，选出 2～3 个不同的 `spread_id`，各写一句理由。id 必须在目录里 | 是（结构化输出） | 失败或 id 不合法 → 推荐为空，不塞默认牌阵 |
 | finalize | 再校验 id 都在 `SPREADS` 内，补上中文名，最多保留 3 个 | 否 | — |
@@ -657,7 +657,7 @@ result = await recommend_graph.ainvoke(Command(resume=answer), config)
 ## 9. Prompt 设计
 
 ### 9.1 管理方式 ✅
-- 文件放在 `app/llm/prompts/`，如 `system_v1.md`，文件名即 `prompt_version`，随每条 `readings` 记录。
+- 文件放在 `app/llm/prompts/`，如 `summary.md`，每个文件只保留当前正文。版本打在整套组合上（`PROMPT_VERSION`，现为 `reading_v3`），随每条 `readings` 记录。旧正文留在 git 历史里。
 - 模板变量用显式占位，不在代码里拼长字符串。
 
 ### 9.2 Reading 的 messages 结构 ✅
@@ -704,10 +704,10 @@ result = await recommend_graph.ainvoke(Command(resume=answer), config)
 | POST | `/spreads/recommend` | 运行 Recommend Graph。返回 `ok` + 推荐，或 `need_clarification` + 追问 + `rec_id` |
 | POST | `/spreads/recommend/{rec_id}/resume` | 回答追问后继续（`Command(resume=...)`） |
 | POST | `/sessions` | 新建会话（同时触发上一会话的懒整理） |
-| POST | `/draws` | 开始抽牌，返回 `draw_id` |
-| POST | `/draws/{id}/shuffle` | 洗牌 |
-| POST | `/draws/{id}/cut` | 切牌，可带 `position` |
-| POST | `/draws/{id}/pick` | 选数字抽取，返回被选中的牌 |
+| POST | `/draws` | 开始抽牌，返回 `draw_id` 和加密 `token` |
+| POST | `/draws/{id}/shuffle` | 洗牌，请求带 `token`，返回新 token |
+| POST | `/draws/{id}/cut` | 切牌，可带 `position` 和 `token`，返回新 token |
+| POST | `/draws/{id}/pick` | 选数字抽取，请求带 `token`；未抽完返回新 token，抽完返回牌面并后台落库 |
 | POST | `/draws/manual` | 线下选牌提交（牌 + 正逆位 + 位置） |
 | POST | `/sessions/{id}/readings` | 对一次抽牌解读（SSE） |
 | POST | `/sessions/{id}/followups` | 追问（SSE，无抽牌） |
@@ -777,6 +777,7 @@ result = await recommend_graph.ainvoke(Command(resume=answer), config)
 | `SESSION_IDLE_MINUTES` | 会话空闲判定，默认 30 |
 | `PROMPT_VERSION` | 当前 Prompt 版本 |
 | `JWT_SECRET` | 认证密钥 |
+| `DECK_KEY` | 洗牌 token 的 Fernet 密钥；留空则由 `JWT_SECRET` 派生 |
 
 ### 16.2 docker-compose 草案
 

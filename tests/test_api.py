@@ -1,10 +1,23 @@
+import asyncio
+
 import pytest
+
+from app.domain.deck_token import unseal
+
+
+async def _history_draw(client, draw_id):
+    history = None
+    for _ in range(80):
+        history = await client.get("/history/draws")
+        draws = history.json().get("draws") or []
+        if draws and draws[0]["id"] == draw_id:
+            return history
+        await asyncio.sleep(0.02)
+    raise AssertionError(history.text if history is not None else "history missing")
 
 
 @pytest.mark.parametrize("prepare_shuffle", [False, True])
 async def test_create_can_prepare_first_shuffle(client, runtime, prepare_shuffle):
-    import json
-
     response = await client.post("/draws", json={
         "question": "今天注意什么", "spread_id": "single_card", "shuffle": prepare_shuffle,
     })
@@ -12,13 +25,16 @@ async def test_create_can_prepare_first_shuffle(client, runtime, prepare_shuffle
     created = response.json()
     draw_id = created["draw_id"]
     assert created["state"] == ("shuffled" if prepare_shuffle else "created")
-    stored = json.loads(await runtime.store.get(f"draw:{draw_id}"))
+    stored = unseal(created["token"])
+    assert "the_fool" not in created["token"]
     assert len(stored["deck"]) == 78
     assert len({card["card_id"] for card in stored["deck"]}) == 78
-    cut = await client.post(f"/draws/{draw_id}/cut", json={})
+    assert await runtime.store.get(f"draw:{draw_id}") is None
+    cut = await client.post(f"/draws/{draw_id}/cut", json={"token": created["token"]})
     assert cut.status_code == (200 if prepare_shuffle else 409)
     if prepare_shuffle:
-        assert (await client.post(f"/draws/{draw_id}/shuffle")).status_code == 409
+        locked = await client.post(f"/draws/{draw_id}/shuffle", json={"token": cut.json()["token"]})
+        assert locked.status_code == 409
 
 
 async def _picked(client, count=1):
@@ -27,9 +43,14 @@ async def _picked(client, count=1):
     assert created.status_code == 200, created.text
     body = created.json()
     draw_id = body["draw_id"]
-    assert (await client.post(f"/draws/{draw_id}/shuffle")).status_code == 200
+    shuffled = await client.post(f"/draws/{draw_id}/shuffle", json={"token": body["token"]})
+    assert shuffled.status_code == 200, shuffled.text
+    body["token"] = shuffled.json()["token"]
     numbers = [8] if count == 1 else [8, 36, 72]
-    picked = await client.post(f"/draws/{draw_id}/pick", json={"numbers": numbers})
+    picked = await client.post(
+        f"/draws/{draw_id}/pick",
+        json={"token": body["token"], "numbers": numbers},
+    )
     assert picked.status_code == 200, picked.text
     return body, picked.json()
 
@@ -43,7 +64,7 @@ async def test_online_draw_and_reading(client):
     reading = await client.post("/readings", json={"draw_id": created["draw_id"]})
     assert reading.status_code == 200, reading.text
     assert "解牌" in reading.json()["content"]
-    history = await client.get("/history/draws")
+    history = await _history_draw(client, created["draw_id"])
     assert history.json()["draws"][0]["id"] == created["draw_id"]
     stamp = await client.get("/history/revision")
     assert stamp.status_code == 200, stamp.text
@@ -58,26 +79,41 @@ async def test_online_draw_and_reading(client):
 async def test_incremental_pick_and_card_search(client):
     created = await client.post("/draws", json={"question": "事业会如何", "spread_id": "three_card_time"})
     assert created.status_code == 200, created.text
-    draw_id = created.json()["draw_id"]
-    assert (await client.post(f"/draws/{draw_id}/shuffle")).status_code == 200
-    first = await client.post(f"/draws/{draw_id}/pick", json={"numbers": [8]})
+    created_body = created.json()
+    draw_id = created_body["draw_id"]
+    shuffled = await client.post(f"/draws/{draw_id}/shuffle", json={"token": created_body["token"]})
+    assert shuffled.status_code == 200, shuffled.text
+    first = await client.post(
+        f"/draws/{draw_id}/pick",
+        json={"token": shuffled.json()["token"], "numbers": [8]},
+    )
     assert first.status_code == 200, first.text
     assert first.json()["state"] == "picking"
     assert first.json()["picked_count"] == 1
     assert first.json()["numbers"] == [8]
     assert "cards" not in first.json()
-    assert (await client.post(f"/draws/{draw_id}/shuffle")).status_code == 409
-    duplicate = await client.post(f"/draws/{draw_id}/pick", json={"numbers": [8]})
+    locked = await client.post(f"/draws/{draw_id}/shuffle", json={"token": first.json()["token"]})
+    assert locked.status_code == 409
+    duplicate = await client.post(
+        f"/draws/{draw_id}/pick",
+        json={"token": first.json()["token"], "numbers": [8]},
+    )
     assert duplicate.status_code == 400
-    overflow = await client.post(f"/draws/{draw_id}/pick", json={"numbers": [9, 10, 11]})
+    overflow = await client.post(
+        f"/draws/{draw_id}/pick",
+        json={"token": first.json()["token"], "numbers": [9, 10, 11]},
+    )
     assert overflow.status_code == 400
-    done = await client.post(f"/draws/{draw_id}/pick", json={"numbers": [9, 10]})
+    done = await client.post(
+        f"/draws/{draw_id}/pick",
+        json={"token": first.json()["token"], "numbers": [9, 10]},
+    )
     assert done.status_code == 200, done.text
     assert done.json()["state"] == "picked"
     assert len(done.json()["cards"]) == 3
     assert done.json()["cards"][0]["name"]
     assert done.json()["cards"][0]["image"].startswith("/cards/")
-    history = await client.get("/history/draws")
+    history = await _history_draw(client, draw_id)
     assert history.json()["draws"][0]["id"] == draw_id
 
     hermit = await client.get("/cards", params={"q": "隐士"})
@@ -117,10 +153,19 @@ async def test_followup_json(client):
     assert "解牌" in detail.json()["reading"]["content"]
 
 
-async def test_shuffle_locked_after_pick(client):
-    created, _picked_body = await _picked(client)
-    again = await client.post(f"/draws/{created['draw_id']}/shuffle")
-    assert again.status_code == 409
+async def test_replayed_token_keeps_the_first_saved_draw(client):
+    created, picked = await _picked(client)
+    await _history_draw(client, created["draw_id"])
+    first = (await client.get(f"/history/draws/{created['draw_id']}")).json()["cards"]
+    replay = await client.post(
+        f"/draws/{created['draw_id']}/pick",
+        json={"token": created["token"], "numbers": [9]},
+    )
+    assert replay.status_code == 200, replay.text
+    await asyncio.sleep(0.05)
+    saved = (await client.get(f"/history/draws/{created['draw_id']}")).json()["cards"]
+    assert saved == first
+    assert saved[0]["card_id"] == picked["cards"][0]["card_id"]
 
 
 async def test_manual_draw_rejects_duplicates(client):
@@ -211,20 +256,17 @@ async def test_reading_stream_and_recommend(client, runtime):
     assert resumed.status_code == 200, resumed.text
     assert resumed.json()["status"] == "ok"
     assert resumed.json()["recommendations"]
-    assert resumed.json()["focus"] == "我想看清这段关系现在的状态"
+    assert resumed.json()["focus"] == "帮我看看；我想看我们的关系"
 
 
 async def test_cut_takes_the_top_card_as_significator():
-    import json
-
-    from app.core.store import MemoryStore
     from app.domain.cards import CARDS
+    from app.domain.deck_token import seal, unseal
     from app.domain.draw_session import DrawSession
     from app.domain.errors import DrawError
 
-    store = MemoryStore()
-    session = DrawSession(store)
-    created = await session.create(
+    session = DrawSession()
+    created = session.create(
         user_id="u",
         session_id="s",
         spread_id="celtic_cross",
@@ -233,47 +275,43 @@ async def test_cut_takes_the_top_card_as_significator():
     )
     draw_id = created["draw_id"]
     ids = list(CARDS)
-    raw = json.loads(await store.get(f"draw:{draw_id}"))
+    raw = unseal(created["token"])
     raw["deck"] = [{"card_id": card_id, "orientation": "upright"} for card_id in ids]
     raw["state"] = "shuffled"
-    await store.set(f"draw:{draw_id}", json.dumps(raw), 60)
+    token = seal(raw)
 
-    cut = await session.cut(draw_id, "u", 10)
+    cut = session.cut(token, "u", draw_id, 10)
     assert cut["significator"]["card_id"] == ids[10]
-    kept = json.loads(await store.get(f"draw:{draw_id}"))
+    kept = unseal(cut["token"])
     assert kept["deck"][0]["card_id"] == ids[10]
     assert kept["reserved_numbers"] == [1]
 
     with pytest.raises(DrawError):
-        await session.pick(draw_id, "u", [1])
-    taken = await session.pick(draw_id, "u", [2])
+        session.pick(cut["token"], "u", draw_id, [1])
+    taken = session.pick(cut["token"], "u", draw_id, [2])
     assert taken["cards"][0]["card_id"] == ids[11]
 
-    plain = await session.create(
+    plain = session.create(
         user_id="u",
         session_id="s",
         spread_id="three_card_time",
         question="接下来",
         intent=None,
     )
-    other = json.loads(await store.get(f"draw:{plain['draw_id']}"))
+    other = unseal(plain["token"])
     other["state"] = "shuffled"
-    await store.set(f"draw:{plain['draw_id']}", json.dumps(other), 60)
-    skipped = await session.cut(plain["draw_id"], "u", 10)
+    skipped = session.cut(seal(other), "u", plain["draw_id"], 10)
     assert "significator" not in skipped
 
 
 async def test_pick_follows_confirmed_number_order():
-    import json
-
-    from app.core.store import MemoryStore
     from app.domain.cards import CARDS
+    from app.domain.deck_token import seal, unseal
     from app.domain.draw_session import DrawSession
     from app.domain.errors import DrawError
 
-    store = MemoryStore()
-    session = DrawSession(store)
-    created = await session.create(
+    session = DrawSession()
+    created = session.create(
         user_id="u",
         session_id="s",
         spread_id="three_card_time",
@@ -281,26 +319,27 @@ async def test_pick_follows_confirmed_number_order():
         intent=None,
     )
     draw_id = created["draw_id"]
-    raw = json.loads(await store.get(f"draw:{draw_id}"))
+    raw = unseal(created["token"])
     ids = list(CARDS)
     raw["deck"] = [{"card_id": card_id, "orientation": "upright"} for card_id in ids]
     raw["state"] = "shuffled"
-    await store.set(f"draw:{draw_id}", json.dumps(raw), 60)
+    token = seal(raw)
 
-    partial = await session.pick(draw_id, "u", [3])
+    partial = session.pick(token, "u", draw_id, [3])
     assert partial["state"] == "picking"
     assert partial["used_numbers"] == [3]
     assert partial["cards"][0]["card_id"] == ids[2]
     assert partial["cards"][0]["position"] == "past"
 
-    done = await session.pick(draw_id, "u", [1, 2])
+    done = session.pick(partial["token"], "u", draw_id, [1, 2])
     assert done["state"] == "picked"
     assert [card["position"] for card in done["cards"]] == ["past", "present", "future"]
     assert [card["card_id"] for card in done["cards"]] == [ids[2], ids[0], ids[1]]
     assert "deck" not in done
 
+    sealed = seal({**done, "state": "picked"})
     with pytest.raises(DrawError):
-        await session.pick(draw_id, "u", [4])
+        session.pick(sealed, "u", draw_id, [4])
 
 
 async def test_catalog_revisions_stay_stable_until_content_changes(client):

@@ -41,7 +41,6 @@ class FakeLLM:
                     )
                 if schema.__name__ == "SpreadChoice":
                     return SpreadChoice(
-                        focus="我想看清这段关系现在的状态",
                         items=[{"spread_id": "relationship", "reason": "看这段关系里双方的状态"}],
                     )
                 if schema.__name__ == "RerankResult":

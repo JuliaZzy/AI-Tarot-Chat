@@ -30,6 +30,9 @@
   1. 看不出 topic，也看不出 question_type（"帮我看看""算一下"）
   2. 明显是在多选一，但没写清选项（"我该选哪个"）
 - clarification_question：needs_clarification 为 true 时，只问一个简短、好回答的问题；否则为 null
+- short_question：把用户要默念的问题收成一句。needs_clarification 为 true 时留空。问题加补充不超过 20 个字时也留空，程序会直接用原文。超过 20 个字时必须写，15 到 20 个字，用第一人称，保留用户自己的语气。
+  - 不添加用户没说的人、事或时间，不下判断，不改成更好听、更积极或更戏剧的问法，不把问题换成另一件事。
+  - 例：用户写了一大段和男朋友的矛盾，收成「我和他之间的问题，该如何走下去？」
 
 ## 不要追问的例子
 - "最近运势怎么样" → self + trend，笼统但能归类
@@ -42,4 +45,4 @@
 
 ## 输出
 只输出 JSON，不要任何其他文字，例子如下：
-{"topic": "", "question_type": "", "time_horizon": null, "options": [], "needs_clarification": false, "clarification_question": null}
+{"topic": "", "question_type": "", "time_horizon": null, "options": [], "needs_clarification": false, "clarification_question": null, "short_question": ""}

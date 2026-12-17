@@ -2,9 +2,12 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $projectRoot
 try {
-    if (-not (Test-Path -LiteralPath '.env.home-tunnel.local')) {
-        Copy-Item -LiteralPath 'deploy/home-tunnel.env.example' -Destination '.env.home-tunnel.local'
-        throw 'Created .env.home-tunnel.local. Fill HOME_TS_AUTHKEY locally, then run this script again.'
+    if (-not (Test-Path -LiteralPath '.env')) {
+        throw 'Create .env from .env.example, then set HOME_TS_AUTHKEY.'
+    }
+    $homeKey = Get-Content -LiteralPath '.env' | Where-Object { $_ -match '^\s*HOME_TS_AUTHKEY=\S' }
+    if (-not $homeKey) {
+        throw 'Set HOME_TS_AUTHKEY in .env, then run this script again.'
     }
     $composeVersion = & docker compose version --short
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose is unavailable.' }
@@ -13,7 +16,7 @@ try {
     }
     & docker info --format '{{.ServerVersion}}'
     if ($LASTEXITCODE -ne 0) { throw 'Start Docker Desktop and wait until the Linux engine is ready.' }
-    $composeArgs = @('--env-file', '.env', '--env-file', '.env.home-tunnel.local', '-f', 'docker-compose.yml', '-f', 'deploy/home-tunnel.compose.yml')
+    $composeArgs = @('--env-file', '.env', '-f', 'docker-compose.yml', '-f', 'deploy/home-tunnel.compose.yml')
     & docker compose @composeArgs config --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Invalid Compose configuration.' }
     & docker image inspect tailscale/tailscale:v1.106.5 --format '{{.Id}}' | Out-Null

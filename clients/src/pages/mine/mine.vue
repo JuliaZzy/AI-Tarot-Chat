@@ -85,13 +85,6 @@ function formatTime(iso) {
   return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`
 }
 
-function formatTime(iso) {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ""
-  const pad = (value) => String(value).padStart(2, "0")
-  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`
-}
-
 const definition = definePage({
   data: {
     loading: true,
@@ -180,6 +173,7 @@ const definition = definePage({
     }
   },
 })
+
 definition.components = { "nav-bar": C0, "tab-bar": C1, "ritual-wait": C2, "card-face": C3, "veil": C4 }
 export default definition
 </script>

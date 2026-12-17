@@ -8,7 +8,10 @@
     <view class="intro">
       <text class="kicker mono">ARCANA CELADON</text>
       <text class="headline serif">于静谧星夜，聆听潜意识回响</text>
-      <text class="lead">闭目深呼吸，把此刻最想聊的事放在心上，轻触牌心点一盏灯</text>
+      <view class="lead">
+        <text class="lead-line">闭目深呼吸，把此刻最想聊的事放在心上，</text>
+        <text class="lead-line">轻触牌心点一盏灯</text>
+      </view>
     </view>
     <view class="stage">
       <view class="back-wrap">
@@ -39,7 +42,7 @@
       </view>
     </view>
   </view>
-  <view class="footer">支持线上随机抽牌 · 亦支持线下实体牌面录入解析</view>
+  <view class="footer">支持线上随机抽牌 · 线下实体牌面录入</view>
   <view class="flow-after"></view>
   </view>
   <tab-bar current="ask" />
@@ -58,24 +61,18 @@
       <template v-if="step === 'ask'">
         <view class="field">
           <text class="field-label">你的困惑或问题</text>
-          <textarea class="area" maxlength="1000" :value="(question)" placeholder="例如：近期工作感到迷茫，未来三个月我的事业与副业发展会如何？" placeholder-class="ph" @input="onQuestion" />
-        </view>
-        <view class="ideas">
-          <text class="hint">灵感参考</text>
-          <view class="chips">
-            <view v-for="(item, index) in suggestions" :key="item.label" :class="&quot;chip &quot; + (selectedChip === index ? 'on' : '')" :data-index="(index)" hover-class="pressed" @tap="onChip">{{item.label}}</view>
-          </view>
+          <textarea class="area" maxlength="1000" :value="(question)" placeholder="" placeholder-class="ph" @input="onQuestion" />
         </view>
       </template>
 
       <view class="field" v-if="step === 'clarify'">
         <text class="field-label">你的补充</text>
-        <textarea class="area" maxlength="1000" :value="(clarifyAnswer)" placeholder="用一两句话说说你更想看的部分" placeholder-class="ph" @input="onClarify" />
+        <textarea class="area" maxlength="1000" :value="(clarifyAnswer)" placeholder="用一两句话说说你更想了解的部分……" placeholder-class="ph" @input="onClarify" />
       </view>
 
       <view class="dialog-actions" v-if="step !== 'crisis'">
-        <button class="btn-secondary" hover-class="pressed" @tap="openCatalog">选择牌阵</button>
-        <button class="btn-primary" hover-class="pressed" :disabled="(busy)" @tap="recommend">
+        <button :class="&quot;btn-secondary &quot; + (hasPrompt ? '' : 'idle')" :hover-class="(hasPrompt ? 'pressed' : '')" @tap="openCatalog">选择牌阵</button>
+        <button :class="&quot;btn-primary &quot; + (hasPrompt ? '' : 'idle')" :hover-class="(hasPrompt ? 'pressed' : '')" :disabled="(busy)" @tap="recommend">
           <text>✦</text>
           <text>{{step === 'clarify' ? '继续推荐' : 'AI 推荐牌阵'}}</text>
         </button>
@@ -87,7 +84,7 @@
     <view class="sheet" @tap.stop="noop">
       <view class="sheet-head">
         <view>
-          <text class="kicker mono">BY TOPIC</text>
+          <!-- <text class="kicker mono">BY TOPIC</text> -->
           <text class="sheet-title serif">选择牌阵</text>
         </view>
         <view class="close" hover-class="pressed" @tap="closeCatalog">×</view>
@@ -101,10 +98,10 @@
       </view>
       <scroll-view v-else class="catalog-scroll" scroll-y>
         <view v-for="(item, index) in groups" :key="item.id" class="group">
-          <text class="group-label serif">{{item.label}}</text>
+          <!-- <text class="group-label serif">{{item.label}}</text> -->
           <view v-for="(spread, index) in item.spreads" :key="spread.id" class="pick" hover-class="down" :data-id="(spread.id)" @tap="pickSpread">
             <view class="art">
-              <image v-if="spread.localSrc &amp;&amp; !spread.missing" class="art-img" :src="(spread.localSrc)" mode="aspectFit" :data-id="(spread.id)" @error="onArtError" />
+              <image v-if="spread.localSrc &amp;&amp; !spread.missing" class="art-img" :src="(spread.localSrc)" mode="aspectFill" :data-id="(spread.id)" @error="onArtError" />
               <text v-else class="art-file mono">{{spread.file}}</text>
             </view>
             <view class="pick-copy">
@@ -120,7 +117,7 @@
       </scroll-view>
     </view>
   </view>
-  <ritual-wait v-if="busy" cover label="正在推荐牌阵" />
+  <ritual-wait v-if="busy" cover :label="(waitLabel)" />
   <veil />
 </view>
 
@@ -137,22 +134,33 @@ import cache from "../../utils/cache"
 import music from "../../utils/music"
 import { cached, localize } from "../../utils/images"
 
-const SUGGESTIONS = [
-  { label: "近期感情走向", text: "近期这段感情会如何发展，我需要注意什么？" },
-  { label: "事业与转型", text: "最近在考虑是否转换赛道，未来三个月我的主业与副业发展会如何？" },
-  { label: "二选一抉择", text: "我正在两个选择之间犹豫，哪一条更适合我现在的处境？" },
+const CRISIS_WORDS = ["自杀", "自尽", "自残", "轻生", "结束生命", "不想活", "活不下去", "割腕", "跳楼", "kill myself", "suicide", "self-harm", "end my life", "没有活着的意义", "活着没意思", "伤害自己", "不想醒过来", "结束一切"]
+
+const CRISIS_MESSAGE = "听起来你现在可能非常难受。塔罗在这个时候帮不上忙，我也不会用牌去解释这些。\n\n请先联系一位你信任的人，让他们陪着你。\n全国统一心理援助热线：12356。\n遇到紧急危险，请拨打 120（急救）或 110（报警）。\n\n你不是一个人扛着这些。先让自己安全，比任何解读都重要。"
+
+function looksLikeCrisis(text) {
+  const folded = String(text || "").toLowerCase()
+  if (folded.includes("想死") && !folded.includes("想死机")) return true
+  return CRISIS_WORDS.some((word) => folded.includes(word))
+}
+
+const CATALOG_IDS = [
+  "single_card",
+  "three_card_time",
+  "career_5",
+  "celtic_cross",
 ]
 
-const CATEGORIES = [
-  { id: "relationship", label: "爱情" },
-  { id: "career", label: "事业" },
-  { id: "decision", label: "抉择" },
-  { id: "trend", label: "趋势" },
-  { id: "self", label: "自我" },
-  { id: "daily", label: "日常" },
-  { id: "general", label: "通用" },
-  { id: "long_term", label: "长期" },
-]
+// const CATEGORIES = [
+//   { id: "relationship", label: "爱情" },
+//   { id: "career", label: "事业" },
+//   { id: "decision", label: "抉择" },
+//   { id: "trend", label: "趋势" },
+//   { id: "self", label: "自我" },
+//   { id: "daily", label: "日常" },
+//   { id: "general", label: "通用" },
+//   { id: "long_term", label: "长期" },
+// ]
 
 function cardOf(spread) {
   const image = api.media(spread.image || "")
@@ -170,80 +178,38 @@ function cardOf(spread) {
 }
 
 function groupSpreads(spreads) {
-  const buckets = {}
-  CATEGORIES.forEach((item) => {
-    buckets[item.id] = []
+  const byId = {}
+  ;(spreads || []).forEach((spread) => {
+    byId[spread.id] = spread
   })
-  const extra = []
-  spreads.forEach((spread) => {
-    const topic = (spread.topics && spread.topics[0]) || ""
-    const card = cardOf(spread)
-    if (buckets[topic]) buckets[topic].push(card)
-    else extra.push(card)
-  })
-  const groups = CATEGORIES
-    .map((item) => ({ id: item.id, label: item.label, spreads: buckets[item.id] }))
-    .filter((item) => item.spreads.length)
-  if (extra.length) groups.push({ id: "other", label: "其他", spreads: extra })
-  return groups
+  const cards = CATALOG_IDS.map((id) => byId[id]).filter(Boolean).map(cardOf)
+  if (!cards.length) return []
+  return [{ id: "catalog", label: "", spreads: cards }]
 }
 
-const SUGGESTIONS = [
-  { label: "近期感情走向", text: "近期这段感情会如何发展，我需要注意什么？" },
-  { label: "事业与转型", text: "最近在考虑是否转换赛道，未来三个月我的主业与副业发展会如何？" },
-  { label: "二选一抉择", text: "我正在两个选择之间犹豫，哪一条更适合我现在的处境？" },
-]
-
-const CATEGORIES = [
-  { id: "relationship", label: "爱情" },
-  { id: "career", label: "事业" },
-  { id: "decision", label: "抉择" },
-  { id: "trend", label: "趋势" },
-  { id: "self", label: "自我" },
-  { id: "daily", label: "日常" },
-  { id: "general", label: "通用" },
-  { id: "long_term", label: "长期" },
-]
-
-function cardOf(spread) {
-  const image = api.media(spread.image || "")
-  return {
-    id: spread.id,
-    name: spread.name_zh,
-    nameEn: spread.name_en,
-    description: spread.description || "",
-    count: spread.card_count,
-    file: String(spread.image || "").split("/").pop(),
-    image,
-    localSrc: cached(image),
-    missing: !image,
-  }
-}
-
-function groupSpreads(spreads) {
-  const buckets = {}
-  CATEGORIES.forEach((item) => {
-    buckets[item.id] = []
-  })
-  const extra = []
-  spreads.forEach((spread) => {
-    const topic = (spread.topics && spread.topics[0]) || ""
-    const card = cardOf(spread)
-    if (buckets[topic]) buckets[topic].push(card)
-    else extra.push(card)
-  })
-  const groups = CATEGORIES
-    .map((item) => ({ id: item.id, label: item.label, spreads: buckets[item.id] }))
-    .filter((item) => item.spreads.length)
-  if (extra.length) groups.push({ id: "other", label: "其他", spreads: extra })
-  return groups
-}
+// function groupSpreads(spreads) {
+//   const buckets = {}
+//   CATEGORIES.forEach((item) => {
+//     buckets[item.id] = []
+//   })
+//   const extra = []
+//   spreads.forEach((spread) => {
+//     const topic = (spread.topics && spread.topics[0]) || ""
+//     const card = cardOf(spread)
+//     if (buckets[topic]) buckets[topic].push(card)
+//     else extra.push(card)
+//   })
+//   const groups = CATEGORIES
+//     .map((item) => ({ id: item.id, label: item.label, spreads: buckets[item.id] }))
+//     .filter((item) => item.spreads.length)
+//   if (extra.length) groups.push({ id: "other", label: "其他", spreads: extra })
+//   return groups
+// }
 
 const definition = definePage({
   data: {
-    suggestions: SUGGESTIONS,
-    selectedChip: -1,
     question: "",
+    hasPrompt: false,
     modal: false,
     step: "ask",
     recId: "",
@@ -251,6 +217,7 @@ const definition = definePage({
     clarifyAnswer: "",
     crisisMessage: "",
     busy: false,
+    waitLabel: "正在推荐牌阵",
     modalClosing: false,
     catalog: false,
     catalogClosing: false,
@@ -272,18 +239,32 @@ const definition = definePage({
   openAsk() {
     if (this.data.modal || this.data.modalClosing) return
     if (this._modalTimer) clearTimeout(this._modalTimer)
-    this.setData({ modal: true, modalClosing: false, step: "ask" })
+    this.setData({
+      modal: true,
+      modalClosing: false,
+      step: "ask",
+      hasPrompt: !!String(this.data.question || "").trim(),
+    })
   },
   closeModal() {
     if (this.data.busy || this.data.modalClosing || !this.data.modal) return
     this.setData({ modalClosing: true })
     this._modalTimer = setTimeout(() => {
-      this.setData({ modal: false, modalClosing: false, step: "ask", recId: "", clarifyAnswer: "", crisisMessage: "" })
+      this.setData({
+      modal: false,
+      modalClosing: false,
+      step: "ask",
+      recId: "",
+      clarifyAnswer: "",
+      crisisMessage: "",
+      hasPrompt: !!String(this.data.question || "").trim(),
+    })
     }, 680)
   },
   noop() {},
   openCatalog() {
-    if (this.data.catalog || this.data.catalogClosing || this.data.step === "crisis") return
+    if (this.data.busy || this.data.catalog || this.data.catalogClosing || this.data.step === "crisis") return
+    if (this.missingPrompt()) return
     if (this._catalogTimer) clearTimeout(this._catalogTimer)
     this.setData({ catalog: true, catalogClosing: false })
     this.loadCatalog()
@@ -375,7 +356,7 @@ const definition = definePage({
       this.setData({ catalog: false, catalogClosing: false })
     }, 560)
   },
-  pickSpread(e) {
+  async pickSpread(e) {
     const id = e.currentTarget.dataset.id
     let card = null
     ;(this.data.groups || []).some((group) => {
@@ -389,6 +370,18 @@ const definition = definePage({
       this.closeCatalog()
       return
     }
+    if (looksLikeCrisis(question)) {
+      if (this._catalogTimer) clearTimeout(this._catalogTimer)
+      this.setData({
+        catalog: false,
+        catalogClosing: false,
+        modal: true,
+        modalClosing: false,
+        step: "crisis",
+        crisisMessage: CRISIS_MESSAGE,
+      })
+      return
+    }
     getApp().globalData.ritual = {
       question,
       intent: null,
@@ -397,6 +390,7 @@ const definition = definePage({
       spreadId: card.id,
       spreadName: card.name,
       drawId: "",
+      drawToken: "",
       sessionId: "",
       cut: false,
       significator: null,
@@ -417,24 +411,25 @@ const definition = definePage({
     uni.navigateTo({ url: "/pages/shuffle/shuffle" })
   },
   onQuestion(e) {
-    this.setData({ question: e.detail.value, selectedChip: -1 })
+    const question = e.detail.value
+    this.setData({ question, hasPrompt: !!String(question || "").trim() })
   },
   onClarify(e) {
-    this.setData({ clarifyAnswer: e.detail.value })
+    const clarifyAnswer = e.detail.value
+    this.setData({ clarifyAnswer, hasPrompt: !!String(clarifyAnswer || "").trim() })
   },
-  onChip(e) {
-    const index = Number(e.currentTarget.dataset.index)
-    const item = SUGGESTIONS[index]
-    this.setData({ selectedChip: index, question: item.text })
+  missingPrompt() {
+    const asking = this.data.step === "clarify"
+    const text = String(asking ? this.data.clarifyAnswer : this.data.question || "").trim()
+    if (text) return false
+    api.fail(asking ? "请补充说明" : "请输入您的困惑或问题")
+    return true
   },
   async recommend() {
     if (this.data.busy) return
+    if (this.missingPrompt()) return
     const asking = this.data.step === "clarify"
-    const text = (asking ? this.data.clarifyAnswer : this.data.question).trim()
-    if (!text) {
-      api.fail(asking ? "请补充说明" : "请输入你想了解的内容")
-      return
-    }
+    const text = String(asking ? this.data.clarifyAnswer : this.data.question).trim()
     this.setData({ busy: true })
     try {
       const data = asking
@@ -446,6 +441,7 @@ const definition = definePage({
           clarifyQuestion: data.question,
           recId: data.rec_id,
           clarifyAnswer: "",
+          hasPrompt: false,
         })
         return
       }
@@ -464,6 +460,7 @@ const definition = definePage({
         spreadId: "",
         spreadName: "",
         drawId: "",
+        drawToken: "",
         sessionId: "",
         cut: false,
         significator: null,
@@ -479,6 +476,7 @@ const definition = definePage({
     }
   },
 })
+
 definition.components = { "nav-bar": C0, "card-back": C1, "tab-bar": C2, "ritual-wait": C3, "veil": C4 }
 export default definition
 </script>
@@ -534,27 +532,35 @@ export default definition
 }
 
 .headline {
-  font-size: 60rpx;
-  line-height: 72rpx;
+  font-size: 48rpx;
+  line-height: 60rpx;
   font-weight: 600;
   letter-spacing: 1rpx;
+  white-space: nowrap;
 }
 
 .lead,
 .footer,
-.dialog-desc,
-.hint {
+.dialog-desc {
   color: #c1c8c5;
   font-size: 28rpx;
   line-height: 44rpx;
 }
 
 .lead {
-  max-width: 560rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: none;
+  font-size: 24rpx;
+  line-height: 36rpx;
 }
 
-.footer,
-.hint {
+.lead-line {
+  white-space: nowrap;
+}
+
+.footer {
   color: #8b9290;
   font-size: 24rpx;
   line-height: 36rpx;
@@ -824,41 +830,27 @@ export default definition
   line-height: 44rpx;
 }
 
-.ideas {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx;
-}
-
-.chip {
-  padding: 8rpx 24rpx;
-  border-radius: 999rpx;
-  background: #1c2120;
-  border: 1px solid rgba(65, 72, 70, 0.9);
-  color: #c1c8c5;
-  font-size: 24rpx;
-  line-height: 36rpx;
-}
-
-.chip.on {
-  background: #1d3b36;
-  border-color: rgba(233, 193, 118, 0.7);
-  color: #e9c176;
-}
-
 .dialog-actions {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12rpx;
+  align-items: stretch;
+  gap: 16rpx;
   padding-top: 12rpx;
   border-top: 1px solid rgba(65, 72, 70, 0.55);
+}
+
+.dialog-actions .btn-secondary,
+.dialog-actions .btn-primary {
+  flex: 1 1 0;
+  width: 0;
+  height: 88rpx;
+  margin: 0;
+  padding: 0 12rpx;
+  box-sizing: border-box;
+  font-size: 28rpx;
+}
+
+.dialog-actions .idle {
+  opacity: 0.45;
 }
 
 .sheet-mask {
@@ -979,10 +971,9 @@ export default definition
   width: 168rpx;
   height: 168rpx;
   flex-shrink: 0;
-  border-radius: 16rpx;
+  border-radius: 28rpx;
   overflow: hidden;
-  background: #0a0f0e;
-  border: 1px solid rgba(65, 72, 70, 0.9);
+  background: #1c2120;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -992,6 +983,9 @@ export default definition
 .art-img {
   width: 100%;
   height: 100%;
+  display: block;
+  background: #1c2120;
+  border-radius: 28rpx;
 }
 
 .art-file {

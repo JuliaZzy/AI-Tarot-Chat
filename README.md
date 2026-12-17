@@ -22,7 +22,7 @@ npm run db
 
 产品界面是微信小程序，用微信开发者工具打开本项目目录；开发时在「详情 → 本地设置」勾选不校验合法域名。接口地址写在 `miniprogram/config.js`。小程序启动时 `wx.login`，后端用 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 换成 openid 并签发 JWT。AppSecret 写在 `.env`，不要放进小程序。
 
-牌局、解读和记忆写在 PostgreSQL（`127.0.0.1:5433`，库名 `tarot`，账号 `tarot` / `tarot`）。本机如果已经有 PostgreSQL 占着 5432，Compose 会把容器映射到 5433。进行中的洗牌、限流和会话摘要缓存在 Redis（`127.0.0.1:6379`）。配置见 `.env.example`。
+牌局、解读和记忆写在 PostgreSQL（`127.0.0.1:5433`，库名 `tarot`，账号 `tarot` / `tarot`）。本机如果已经有 PostgreSQL 占着 5432，Compose 会把容器映射到 5433。进行中的洗牌牌序加密后放在返回给前端的 token 里，服务端不保存牌局状态。限流和会话摘要仍缓存在 Redis（`127.0.0.1:6379`）。配置见 `.env.example`。
 
 ## 后端在做什么
 
@@ -38,7 +38,7 @@ npm run db
 |---|---|---|
 | POST | `/auth/wechat` | 用 `wx.login` 的 `code` 登录，返回 `access_token` |
 | GET | `/cards?q=&group=` | 牌库。`q` 模糊匹配牌名、别名、编号和罗马数字；`group` 为 `major`、`wands`、`cups`、`swords`、`pentacles` |
-| POST | `/draws`、`/draws/{id}/shuffle`、`/cut`、`/pick` | 线上抽牌。`pick` 可以一次提交全部数字，也可以洗牌后每次提交一个数字，逐张揭晓 |
+| POST | `/draws`、`/draws/{id}/shuffle`、`/cut`、`/pick` | 线上抽牌。创建后带回加密 `token`，洗牌、切牌、抽取都带着它。`pick` 可以一次提交全部数字，也可以每次提交一个数字，逐张揭晓 |
 | POST | `/draws/manual` | 线下选牌，每张牌带 `position`、`card_id` 和 `orientation`（`upright` / `reversed`） |
 | POST | `/readings` | 整段解读 |
 | POST | `/sessions/{id}/readings` | 流式解读，SSE 事件为 `meta`、`token`、`done`、`error`。`stream: false` 时返回整段 JSON |

@@ -58,7 +58,7 @@ async def load_context(state: dict, config) -> dict:
                 draw_id = uuid.UUID(state["draw_id"])
             except ValueError as exc:
                 raise PromptError("抽牌不存在") from exc
-            draw = await repo.get_draw(db, draw_id, user_id)
+            draw = await repo.wait_for_draw(db, draw_id, user_id)
             if draw is None or draw.session_id != session_id:
                 raise PromptError("抽牌不存在")
             if follow:

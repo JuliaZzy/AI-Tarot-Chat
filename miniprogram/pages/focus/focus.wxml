@@ -1,21 +1,33 @@
 <view class="page">
   <nav-bar title="默念" show-back="{{true}}" />
-  <view class="flow {{motion}}">
-    <text class="kicker mono">与牌对齐</text>
-    <text class="title serif">把这句话默念三遍</text>
-    <view class="mantra">
-      <text class="mark">✦</text>
-      <text class="mantra-text serif">{{focus}}</text>
-    </view>
-    <text class="oracle">{{line}}</text>
+  <view class="flow {{motion}}" wx:if="{{!crisis}}">
+    <text class="lead">{{intro}}</text>
     <view class="grow"></view>
-    <view class="count-wrap">
-      <text class="count serif">{{left}}</text>
-      <text class="count-label">秒后抽牌</text>
+    <view class="mantra">
+      <text class="mark">你的问题</text>
+      <view wx:if="{{settling}}" class="breath"></view>
+      <block wx:else>
+        <textarea
+          wx:if="{{editing}}"
+          class="mantra-edit serif"
+          maxlength="40"
+          value="{{draft}}"
+          focus="{{editing}}"
+          bindinput="onDraft"
+        />
+        <text wx:else class="mantra-text serif {{shown ? 'in' : ''}}">「{{focus}}」</text>
+      </block>
+      <text class="count-hint">心里说清楚就好</text>
+      <text wx:if="{{shown}}" class="rephrase" hover-class="pressed" bindtap="toggleEdit">{{editing ? '就用这句' : '换个说法'}}</text>
     </view>
-    <view class="track">
-      <view class="fill" style="width: {{bar}}%;"></view>
-    </view>
+    <view class="grow"></view>
+    <text class="note">{{outro}}</text>
+    <button class="btn-primary block ready" hover-class="pressed" disabled="{{settling}}" bindtap="goDraw">我念好了</button>
+  </view>
+  <view class="flow {{motion}}" wx:else>
+    <text class="lead">{{crisisMessage}}</text>
+    <view class="grow"></view>
+    <button class="btn-primary block ready" hover-class="pressed" bindtap="goHome">先回到首页</button>
   </view>
   <veil />
 </view>

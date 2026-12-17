@@ -1,5 +1,5 @@
 // The native WeChat UI is the source of truth. Generated files are disposable.
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, cpSync, existsSync, rmSync } from 'node:fs'
 import { resolve, dirname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadEnv } from 'vite'
@@ -13,9 +13,9 @@ const expression = (value) => value.replace(/^\{\{([\s\S]*)\}\}$/, '$1').trim()
 const attr = (value) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 
 export function template(wxml) {
-  return wxml.replace(/<([\w-]+)(\s[^<>]*?)?\s*(\/?)>/g, (_all, originalTag, raw = '', slash) => {
+  return wxml.replace(/<([\w-]+)((?:\s+[^\s=/>]+(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>/g, (_all, originalTag, raw = '', slash) => {
     const tag = originalTag === 'block' ? 'template' : originalTag
-    const attrs = [...raw.matchAll(/([^\s=]+)(?:="([^"]*)")?/g)].map((match) => [match[1], match[2]])
+    const attrs = [...raw.matchAll(/([^\s=]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)].map((match) => [match[1], match[2] ?? match[3] ?? match[4]])
     const values = Object.fromEntries(attrs)
     const item = values['wx:for-item'] || 'item'
     const index = values['wx:for-index'] || 'index'
@@ -98,6 +98,10 @@ export function sync() {
     vueVersion: '3', uniStatistics: { enable: false },
   }, null, 2))
   write(resolve(target, 'shared.wxss'), read(resolve(source, 'app.wxss')))
+  const staticSource = resolve(source, 'static')
+  const staticTarget = resolve(target, 'static')
+  if (existsSync(staticTarget)) rmSync(staticTarget, { recursive: true, force: true })
+  if (existsSync(staticSource)) cpSync(staticSource, staticTarget, { recursive: true })
   console.log(`Synced ${config.pages.length} pages and all components from ${relative(root, source)}`)
 }
 

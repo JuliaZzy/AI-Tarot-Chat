@@ -49,27 +49,35 @@
 }
 
 .headline {
-  font-size: 60rpx;
-  line-height: 72rpx;
+  font-size: 48rpx;
+  line-height: 60rpx;
   font-weight: 600;
   letter-spacing: 1rpx;
+  white-space: nowrap;
 }
 
 .lead,
 .footer,
-.dialog-desc,
-.hint {
+.dialog-desc {
   color: #c1c8c5;
   font-size: 28rpx;
   line-height: 44rpx;
 }
 
 .lead {
-  max-width: 560rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: none;
+  font-size: 24rpx;
+  line-height: 36rpx;
 }
 
-.footer,
-.hint {
+.lead-line {
+  white-space: nowrap;
+}
+
+.footer {
   color: #8b9290;
   font-size: 24rpx;
   line-height: 36rpx;
@@ -339,41 +347,27 @@
   line-height: 44rpx;
 }
 
-.ideas {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx;
-}
-
-.chip {
-  padding: 8rpx 24rpx;
-  border-radius: 999rpx;
-  background: #1c2120;
-  border: 1px solid rgba(65, 72, 70, 0.9);
-  color: #c1c8c5;
-  font-size: 24rpx;
-  line-height: 36rpx;
-}
-
-.chip.on {
-  background: #1d3b36;
-  border-color: rgba(233, 193, 118, 0.7);
-  color: #e9c176;
-}
-
 .dialog-actions {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12rpx;
+  align-items: stretch;
+  gap: 16rpx;
   padding-top: 12rpx;
   border-top: 1px solid rgba(65, 72, 70, 0.55);
+}
+
+.dialog-actions .btn-secondary,
+.dialog-actions .btn-primary {
+  flex: 1 1 0;
+  width: 0;
+  height: 88rpx;
+  margin: 0;
+  padding: 0 12rpx;
+  box-sizing: border-box;
+  font-size: 28rpx;
+}
+
+.dialog-actions .idle {
+  opacity: 0.45;
 }
 
 .sheet-mask {
@@ -494,10 +488,9 @@
   width: 168rpx;
   height: 168rpx;
   flex-shrink: 0;
-  border-radius: 16rpx;
+  border-radius: 28rpx;
   overflow: hidden;
-  background: #0a0f0e;
-  border: 1px solid rgba(65, 72, 70, 0.9);
+  background: #1c2120;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -507,6 +500,9 @@
 .art-img {
   width: 100%;
   height: 100%;
+  display: block;
+  background: #1c2120;
+  border-radius: 28rpx;
 }
 
 .art-file {

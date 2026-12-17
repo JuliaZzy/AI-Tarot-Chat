@@ -23,31 +23,37 @@
 
   <block wx:if="{{hasReading}}">
     <view class="articles">
-      <block wx:if="{{showSplit}}">
-        <block wx:for="{{cards}}" wx:key="index">
-          <view wx:if="{{cardNotes[index]}}" class="article rise" style="animation-delay: {{item.delay}}ms">
-            <view class="card-line">
-              <text class="card-no mono">{{item.index}}</text>
-              <text class="card-pos">{{item.position}}</text>
-              <text class="card-dot">·</text>
-              <text class="card-name serif">{{item.name}}</text>
-              <text class="card-side">（{{item.side}}）</text>
-            </view>
-            <rich-text class="rich" nodes="{{cardNodes[index]}}" />
-          </view>
-        </block>
-      </block>
-      <view wx:elif="{{cardSection}}" class="article rise">
-        <text class="article-title serif">{{cardSectionTitle}}</text>
-        <rich-text class="rich" nodes="{{cardSectionNodes}}" />
-      </view>
-
       <view class="summary rise" style="animation-delay: {{summaryDelay}}ms">
         <view class="summary-head">
           <text class="article-title serif">综合星象指引</text>
           <text class="spark">✦</text>
         </view>
         <rich-text class="rich" nodes="{{overallNodes}}" />
+      </view>
+
+      <block wx:if="{{showSplit}}">
+        <block wx:for="{{cards}}" wx:key="index">
+          <view wx:if="{{cardNotes[index]}}" class="article fold rise {{item.open ? 'open' : ''}}" style="animation-delay: {{item.delay}}ms">
+            <view class="card-line" hover-class="pressed" data-index="{{index}}" bindtap="toggleCard">
+              <view class="card-id">
+                <text class="card-no mono">{{item.index}}</text>
+                <text class="card-pos">{{item.position}}</text>
+                <text class="card-dot">·</text>
+                <text class="card-name serif">{{item.name}}</text>
+                <text class="card-side">（{{item.side}}）</text>
+              </view>
+              <text class="fold-mark">›</text>
+            </view>
+            <rich-text wx:if="{{item.open}}" class="rich" nodes="{{cardNodes[index]}}" />
+          </view>
+        </block>
+      </block>
+      <view wx:elif="{{cardSection}}" class="article fold rise {{cardSectionOpen ? 'open' : ''}}" style="animation-delay: 80ms">
+        <view class="card-line" hover-class="pressed" bindtap="toggleSection">
+          <text class="article-title serif">逐张解读</text>
+          <text class="fold-mark">›</text>
+        </view>
+        <rich-text wx:if="{{cardSectionOpen}}" class="rich" nodes="{{cardSectionNodes}}" />
       </view>
     </view>
   </block>

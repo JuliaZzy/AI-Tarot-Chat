@@ -16,13 +16,14 @@
         <text class="lead">洗牌不限次数。一切牌，牌序即定，不能再洗。</text>
       </view>
       <view class="stage">
-        <view class="deck {{deckPose}}">
-          <view class="deck-edge"></view>
-          <view class="deck-card c1"><card-back /></view>
-          <view class="deck-card c2"><card-back /></view>
-          <view class="deck-card c3"><card-back /></view>
-          <view class="deck-card c4"><card-back /></view>
-        </view>
+        <table-stage>
+          <view class="deck {{deckPose}}">
+            <view class="deck-shadow"></view>
+            <view wx:for="{{leaves}}" wx:key="id" class="leaf i{{item.i}}">
+              <card-back />
+            </view>
+          </view>
+        </table-stage>
       </view>
       <text wx:if="{{note}}" class="note">{{note}}</text>
       <view class="pair">

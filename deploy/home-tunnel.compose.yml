@@ -15,7 +15,7 @@ services:
     image: tailscale/tailscale:v1.106.5
     hostname: tarot-home-db
     environment:
-      TS_AUTHKEY: ${HOME_TS_AUTHKEY:?Set HOME_TS_AUTHKEY in .env.home-tunnel.local}
+      TS_AUTHKEY: ${HOME_TS_AUTHKEY:?Set HOME_TS_AUTHKEY in .env}
       TS_AUTH_ONCE: "true"
       TS_HOSTNAME: tarot-home-db
       TS_STATE_DIR: /var/lib/tailscale

@@ -28,13 +28,14 @@ Page({
     cardSectionTitle: "",
     cardSectionNodes: [],
     showSplit: false,
+    cardSectionOpen: false,
     hasReading: false,
     followOpen: false,
     followQuestion: "",
     busy: false,
     followClosing: false,
     waitLabel: "",
-    summaryDelay: 80,
+    summaryDelay: 0,
     motion: "",
   },
   onUnload() {
@@ -59,19 +60,18 @@ Page({
     const overall = [parsed.overall || "牌面已经连成一个整体。"].concat(parsed.advice || []).filter(Boolean).join("\n\n")
     let seen = 0
     const shown = cards.map((card, index) => {
-      const delay = cardNotes[index] ? seen * 40 : 0
+      const delay = cardNotes[index] ? 80 + seen * 40 : 0
       if (cardNotes[index]) seen += 1
-      return { ...card, delay }
+      return { ...card, delay, open: false }
     })
     const filled = cardNotes.filter(Boolean).length
-    const blocks = filled === cards.length && filled >= 1 ? seen : parsed.cards ? 1 : 0
     this.setData({
       question: view.question || "",
       spreadName: view.spreadName || "",
       sessionId: view.sessionId || "",
       drawId: view.drawId || "",
       motion: this.data.motion === "page-leave" ? "page-leave" : "page-enter",
-      summaryDelay: blocks * 40 + 80,
+      summaryDelay: 0,
       cards: shown,
       followups: decorateFollowups(view.followups),
       overall,
@@ -83,6 +83,7 @@ Page({
       cardSectionTitle: cards.map((card) => `${card.index} ${card.position} · ${card.name}（${card.side}）`).join("  ·  ") || "牌面",
       cardSectionNodes: toNodes(parsed.cards, { color: "#c1c8c5" }),
       showSplit: filled === cards.length && filled >= 1,
+      cardSectionOpen: false,
       hasReading: !!view.content,
       followOpen: false,
       followQuestion: "",
@@ -107,6 +108,15 @@ Page({
     }, 680)
   },
   noop() {},
+  toggleCard(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const card = this.data.cards[index]
+    if (!card) return
+    this.setData({ [`cards[${index}].open`]: !card.open })
+  },
+  toggleSection() {
+    this.setData({ cardSectionOpen: !this.data.cardSectionOpen })
+  },
   onFollow(e) {
     this.setData({ followQuestion: e.detail.value })
   },

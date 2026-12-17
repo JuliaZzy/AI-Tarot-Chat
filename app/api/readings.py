@@ -14,7 +14,7 @@ from app.db.models import User
 from app.domain.errors import AppError
 from app.llm.prompting import card_brief, resolve_cards
 from app.llm.tracing import graph_config
-from app.memory.repository import get_draw, get_reading, get_session
+from app.memory.repository import get_draw, get_reading, get_session, wait_for_draw
 from app.memory.service import summarize_turn
 from app.schemas.api import ReadingCompatIn, ReadingIn
 
@@ -148,7 +148,7 @@ async def read_saved(body: ReadingCompatIn, user: User = Depends(limited_user), 
         draw_id = uuid.UUID(body.draw_id)
     except ValueError as exc:
         raise HTTPException(404, "抽牌已过期或不存在") from exc
-    draw = await get_draw(db, draw_id, user.id)
+    draw = await wait_for_draw(db, draw_id, user.id)
     if draw is None:
         raise HTTPException(409, "请先完成抽牌")
     try:
@@ -172,7 +172,7 @@ async def read_draw(
         raise HTTPException(404, "会话不存在")
     question = body.question.strip()
     if body.draw_id is not None:
-        draw = await get_draw(db, body.draw_id, user.id)
+        draw = await wait_for_draw(db, body.draw_id, user.id)
         if draw is None or draw.session_id != session_id:
             raise HTTPException(404, "抽牌不存在")
         question = question or draw.question

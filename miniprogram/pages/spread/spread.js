@@ -74,6 +74,7 @@ Page({
       spreadName: card.name,
       mode: "online",
       drawId: "",
+      drawToken: "",
       cut: false,
       significator: null,
       drawSpent: false,

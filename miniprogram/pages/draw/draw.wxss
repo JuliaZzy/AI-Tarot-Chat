@@ -12,6 +12,30 @@
   flex-direction: column;
   justify-content: center;
   width: 100%;
+  position: relative;
+}
+
+.table-bed {
+  position: relative;
+  margin: 20rpx -40rpx 8rpx;
+}
+
+.table-bed table-stage {
+  pointer-events: none;
+}
+
+.table-bed .deck-window {
+  position: absolute;
+  left: 40rpx;
+  right: 40rpx;
+  top: 16%;
+  z-index: 1;
+}
+
+.mode,
+.panel {
+  position: relative;
+  z-index: 1;
 }
 
 .pending {

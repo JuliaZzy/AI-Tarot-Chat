@@ -122,6 +122,7 @@ const definition = definePage({
       spreadName: card.name,
       mode: "online",
       drawId: "",
+      drawToken: "",
       cut: false,
       significator: null,
       drawSpent: false,
@@ -129,6 +130,7 @@ const definition = definePage({
     uni.navigateTo({ url: "/pages/shuffle/shuffle" })
   },
 })
+
 definition.components = { "nav-bar": C0, "ritual-wait": C1, "veil": C2 }
 export default definition
 </script>

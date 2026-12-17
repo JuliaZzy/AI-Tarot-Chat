@@ -1,27 +1,51 @@
-const SECONDS = 18
+const api = require("../../utils/api")
 
-const LINES = [
+const INTRO_LINES = [
   "闭上眼。让这句话落进呼吸里，牌会照见你真正在问的事。",
   "先把想要的结果放下。你只要把这句话，再念清楚一遍。",
-  "这一阵静默，是你和宇宙之间的连接。牌在听。",
-  "意念所至，牌序已在暗中排好。你只需默念。",
-  "三次默念，是三次把问题交出去。不必急着要答案。",
+  "把杂念放下。只留这一句，与宇宙对齐。",
   "吸气时记住这句话，呼气时把它交给牌。",
-  "心静下来的这一刻，你已经和更高处的指引连上了。",
   "别追问结局。先让这句话在胸口停住。",
   "牌是一面镜子。你念出的这一句，会从镜子里走回来。",
-  "把杂念放下。只留这一句，与宇宙对齐。",
-  "星辰已经就位。你要做的，只是把问题说全。",
-  "这一次呼吸，是你与牌的约定。念完三遍，再伸手。",
+  "先停一停，慢慢吸一口气。你想问的，就是下面这一句。",
+  "不用急着想答案，只要记住这句话。",
+  "让肩膀松下来。接下来这句话，是你想问牌的事。",
+  "把今天的嘈杂先放一放，心里只留下这一句。",
 ]
+
+const OUTRO_LINES = [
+  "把问题交出去。不必急着要答案。",
+  "这一次呼吸，是你与牌的约定。想好了，再伸手。",
+  "星辰已经就位。你要做的，只是把问题说全。",
+  "意念至，牌序已在暗中排好。你只需默念。",
+  "心静下来的这一刻，牌已经在听了。",
+  "念得清楚就好。牌等得起。",
+  "不必出声，心里说清楚就好。",
+  "心里的话放轻一点。",
+  "深呼吸一次，然后点下面的按钮。",
+  "问题已经交出去了。接下来，交给牌。",
+]
+
+function pickLine(lines, lastIndex) {
+  let index = lastIndex
+  do {
+    index = Math.floor(Math.random() * lines.length)
+  } while (lines.length > 1 && index === lastIndex)
+  return index
+}
 
 Page({
   data: {
     motion: "",
     focus: "",
-    line: "",
-    left: SECONDS,
-    bar: 100,
+    draft: "",
+    editing: false,
+    intro: "",
+    outro: "",
+    settling: false,
+    shown: false,
+    crisis: false,
+    crisisMessage: "",
   },
   onLoad() {
     const ritual = getApp().globalData.ritual
@@ -33,32 +57,60 @@ Page({
       wx.redirectTo({ url: "/pages/shuffle/shuffle" })
       return
     }
-    const line = LINES[Math.floor(Math.random() * LINES.length)]
+    const question = ritual.question.trim()
+    const focus = (ritual.focus || question).trim()
+    const needsSummary = question.length > 20 && focus === question
     this.setData({
-      focus: (ritual.focus || ritual.question).trim(),
-      line,
-      left: SECONDS,
-      bar: 100,
+      intro: INTRO_LINES[pickLine(INTRO_LINES, -1)],
+      outro: OUTRO_LINES[pickLine(OUTRO_LINES, -1)],
+      focus: needsSummary ? "" : focus,
+      settling: needsSummary,
+      shown: !needsSummary,
       motion: "page-enter",
     })
-    this._end = Date.now() + SECONDS * 1000
-    this._timer = setInterval(() => this.tick(), 200)
+    if (needsSummary) this.settle(question)
   },
-  onUnload() {
-    if (this._timer) clearInterval(this._timer)
+  async settle(question) {
+    try {
+      const data = await api.post("/spreads/focus", { question })
+      if (data.status === "crisis") {
+        this.setData({
+          crisis: true,
+          crisisMessage: data.message || "先停在这里。塔罗在这个时候帮不上忙。",
+          settling: false,
+          shown: false,
+        })
+        return
+      }
+      const focus = (data.focus || "").trim() || question
+      const ritual = getApp().globalData.ritual || {}
+      getApp().globalData.ritual = { ...ritual, focus }
+      this.setData({ focus, settling: false, shown: true })
+    } catch (error) {
+      this.setData({ focus: question, settling: false, shown: true })
+    }
   },
-  tick() {
-    if (this._gone) return
-    const remain = Math.max(0, this._end - Date.now())
-    const left = Math.ceil(remain / 1000)
-    const bar = (remain / (SECONDS * 1000)) * 100
-    this.setData({ left, bar: Number(bar.toFixed(1)) })
-    if (remain <= 0) this.goDraw()
+  onDraft(e) {
+    this.setData({ draft: e.detail.value })
+  },
+  toggleEdit() {
+    if (!this.data.shown || this.data.crisis) return
+    if (!this.data.editing) {
+      this.setData({ editing: true, draft: this.data.focus })
+      return
+    }
+    const next = (this.data.draft || "").trim() || this.data.focus
+    const ritual = getApp().globalData.ritual || {}
+    getApp().globalData.ritual = { ...ritual, focus: next }
+    this.setData({ editing: false, focus: next })
   },
   goDraw() {
-    if (this._gone) return
+    if (this._gone || this.data.settling || this.data.crisis) return
+    if (this.data.editing) this.toggleEdit()
     this._gone = true
-    if (this._timer) clearInterval(this._timer)
     wx.redirectTo({ url: "/pages/draw/draw" })
+  },
+  goHome() {
+    wx.reLaunch({ url: "/pages/home/home" })
   },
 })

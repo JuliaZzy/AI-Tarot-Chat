@@ -87,6 +87,7 @@ Page({
     sheetClosing: false,
     waitLabel: "",
     drawId: "",
+    drawToken: "",
     sessionId: "",
     number: "",
     numberOpen: false,
@@ -143,6 +144,7 @@ Page({
       spreadId: ritual.spreadId,
       mode: offline ? "offline" : "online",
       drawId: offline ? "" : ritual.drawId || "",
+      drawToken: offline ? "" : ritual.drawToken || "",
       sessionId: ritual.sessionId || "",
       significator: offline ? null : ritual.significator || null,
       shuffled: !offline && !!ritual.drawId,
@@ -253,8 +255,14 @@ Page({
     if (this.data.intent) payload.intent = this.data.intent
     if (this.data.sessionId) payload.session_id = this.data.sessionId
     const data = await api.post("/draws", payload)
+    const ritual = getApp().globalData.ritual || {}
+    ritual.drawId = data.draw_id
+    ritual.drawToken = data.token || ""
+    ritual.sessionId = data.session_id
+    getApp().globalData.ritual = ritual
     this.setData({
       drawId: data.draw_id,
+      drawToken: data.token || "",
       sessionId: data.session_id,
       shuffled: false,
       cut: false,
@@ -302,6 +310,7 @@ Page({
         ...ritual,
         mode: "online",
         drawId: "",
+        drawToken: "",
         cut: false,
         significator: null,
         drawSpent: false,
@@ -323,6 +332,7 @@ Page({
       sigTurning: false,
       sigNamed: false,
       drawId: mode === "online" ? ritual.drawId || "" : "",
+      drawToken: mode === "online" ? ritual.drawToken || "" : "",
       sessionId: ritual.sessionId || this.data.sessionId,
       ribbon: this.makeRibbon(mode === "online" ? ritual : null),
       ribbonInto: "",
@@ -346,9 +356,16 @@ Page({
     if (known.has(parsed.numbers[0])) return api.fail("这个数字已经抽过")
     this.setData({ busy: true })
     try {
-      const data = await api.post(`/draws/${this.data.drawId}/pick`, { numbers: parsed.numbers })
+      const data = await api.post(`/draws/${this.data.drawId}/pick`, {
+        numbers: parsed.numbers,
+        token: this.data.drawToken,
+      })
       const ritual = getApp().globalData.ritual || {}
       ritual.drawSpent = true
+      if (data.token) {
+        ritual.drawToken = data.token
+        this.setData({ drawToken: data.token })
+      }
       getApp().globalData.ritual = ritual
       const picked = data.state === "picked"
       const numbers = data.numbers || []

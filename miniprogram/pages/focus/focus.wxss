@@ -1,23 +1,30 @@
 .page {
   min-height: 100vh;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 
 .flow {
-  min-height: 72vh;
+  flex: 1;
   display: flex;
   flex-direction: column;
   padding: 16rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 
-.title {
+.lead,
+.note {
   display: block;
-  margin-top: 12rpx;
-  color: #e9c176;
-  font-size: 52rpx;
-  line-height: 64rpx;
-  font-weight: 600;
+  color: #c1c8c5;
+  font-size: 28rpx;
+  line-height: 48rpx;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.lead {
+  margin-top: 24rpx;
 }
 
 .mantra {
@@ -37,22 +44,47 @@
   color: #e9c176;
   font-size: 28rpx;
   line-height: 1;
+  letter-spacing: 4rpx;
 }
 
-.mantra-text {
+.mantra-text,
+.mantra-edit {
   color: #f3dcaf;
   font-size: 44rpx;
   line-height: 64rpx;
   font-weight: 600;
 }
 
-.oracle {
-  display: block;
-  margin-top: 36rpx;
-  color: #c1c8c5;
-  font-size: 28rpx;
-  line-height: 46rpx;
+.mantra-text.in {
+  animation: rise-in 0.7s ease;
+}
+
+.mantra-edit {
+  width: 100%;
+  min-height: 128rpx;
   text-align: center;
+  background: transparent;
+}
+
+.breath {
+  width: 144rpx;
+  height: 144rpx;
+  border-radius: 50%;
+  border: 1px solid rgba(233, 193, 118, 0.55);
+  background: radial-gradient(circle, rgba(233, 193, 118, 0.28), rgba(233, 193, 118, 0.02) 70%);
+  animation: breath 3.2s ease-in-out infinite;
+}
+
+.count-hint,
+.rephrase {
+  color: #adcdc6;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  letter-spacing: 2rpx;
+}
+
+.note {
+  margin-top: 36rpx;
 }
 
 .grow {
@@ -60,38 +92,29 @@
   min-height: 48rpx;
 }
 
-.count-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8rpx;
-  margin-bottom: 28rpx;
+.ready {
+  margin-top: 36rpx;
 }
 
-.count {
-  color: #e9c176;
-  font-size: 112rpx;
-  line-height: 1;
-  font-weight: 600;
+@keyframes breath {
+  0%,
+  100% {
+    transform: scale(0.82);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
-.count-label {
-  color: #8b9290;
-  font-size: 24rpx;
-  line-height: 36rpx;
-  letter-spacing: 2rpx;
-}
-
-.track {
-  height: 6rpx;
-  border-radius: 999rpx;
-  background: rgba(65, 72, 70, 0.9);
-  overflow: hidden;
-}
-
-.fill {
-  height: 100%;
-  border-radius: 999rpx;
-  background: linear-gradient(90deg, #adcdc6, #e9c176);
-  transition: width 480ms linear;
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

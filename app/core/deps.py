@@ -18,6 +18,17 @@ async def get_db():
         yield session
 
 
+async def jwt_user_id(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> uuid.UUID:
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(401, "请先登录")
+    try:
+        return read_user_id(credentials.credentials)
+    except (jwt.PyJWTError, ValueError) as exc:
+        raise HTTPException(401, "登录已失效") from exc
+
+
 async def current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: AsyncSession = Depends(get_db),

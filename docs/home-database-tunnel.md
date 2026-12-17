@@ -32,13 +32,7 @@
 
 打开 Docker Desktop，等 Linux engine 就绪。需要 Docker Compose >= 2.24.4。
 
-在项目根目录 PowerShell 执行：
-
-```powershell
-Copy-Item deploy/home-tunnel.env.example .env.home-tunnel.local
-```
-
-用编辑器打开 `.env.home-tunnel.local`，在 `HOME_TS_AUTHKEY=` 后填写本机 key。文件已被 Git 和 Docker 构建上下文忽略。根目录 `.env` 保持原本的本机配置。
+在根目录 `.env` 的 `HOME_TS_AUTHKEY=` 后填写本机 key。本机 API 不读取这项。`.env` 已被 Git 和 Docker 构建上下文忽略。
 
 执行：
 
@@ -53,7 +47,7 @@ npm run db
 稍等后查询连接器地址（只输出私网 IP，不输出 key）：
 
 ```powershell
-docker compose --env-file .env --env-file .env.home-tunnel.local -f docker-compose.yml -f deploy/home-tunnel.compose.yml exec db-tunnel tailscale ip -4
+docker compose --env-file .env -f docker-compose.yml -f deploy/home-tunnel.compose.yml exec db-tunnel tailscale ip -4
 ```
 
 把输出的 `100.x.x.x` 记录为 `HOME_TS_IP`。也可在 Tailscale Machines 页面查看 `tarot-home-db`。如果创建 key 未预批准且设备等待批准，请在 Machines 手动批准后重试。
@@ -85,8 +79,8 @@ docker exec tarot-tunnel-check python /srv/deploy/check_databases.py
 ## 5. 部署微信云托管
 
 - 构建上下文选择仓库根目录，Dockerfile 路径填 `Dockerfile.wechat`。
-- 在云托管的环境变量/密钥设置中填写 `deploy/cloud-tunnel.env.example` 列出的值。不要把 `.env.cloud-tunnel.local` 上传到仓库。
-- 同时填写 `LLM_API_KEY`、`WECHAT_APP_ID`、`WECHAT_APP_SECRET`、随机 `JWT_SECRET`，其余 Qwen 配置参考 `.env.example`。
+- 在云托管的环境变量/密钥设置中，按 `.env.cloud-tunnel.local` 逐项填写。这是唯一的云端配置副本，不要上传到仓库。
+- 同时填写 `LLM_API_KEY`、`WECHAT_APP_ID`、`WECHAT_APP_SECRET`、随机 `JWT_SECRET` 和 `DECK_KEY`，其余 Qwen 配置参考 `.env.example`。
 - 端口设为 8000，`PORT=8000`，健康检查路径 `/healthz`；启动宽限建议先给 300 秒。测试期固定最多一个副本，按可用套餐设置最小副本数。
 - 存活检查如可配置 HTTP 路径，使用 `/livez`；就绪检查使用 `/healthz`。`Dockerfile.wechat` 默认开启 `STARTUP_BACKGROUND=true`。容器先监听 8000，再登录 Tailscale；数据库还没通时业务接口立刻返回 503「服务正在初始化」，并在 `STARTUP_TIMEOUT_SECONDS`（默认 300 秒）内重试连接。小程序收到 503 或云调用超时 `102002` 时显示「正在唤醒」并自动重试，不再把第一次超时直接当成失败。仅 TCP 探测通过不能代替 `/healthz` 的就绪确认。
 - 开启服务的公网出访，使 Tailscale 和 Qwen 能连外网；不需要为了此方案购买 NAT 网关或固定出口 IP。公网出访与小程序请求入口是两回事。

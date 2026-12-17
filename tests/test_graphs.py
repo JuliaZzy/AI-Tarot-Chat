@@ -103,4 +103,4 @@ async def test_recommend_can_pause_for_clarification(runtime):
     second = await runtime.recommend_graph.ainvoke(Command(resume="我想看我们的关系"), config)
     assert second["recommendations"]
     assert all(item["spread_id"] for item in second["recommendations"])
-    assert second["focus"] == "我想看清这段关系现在的状态"
+    assert second["focus"] == "帮我看看；我想看我们的关系"

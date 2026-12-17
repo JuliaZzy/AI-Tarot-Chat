@@ -12,6 +12,9 @@ from app.core.runtime import get_runtime
 from app.db.models import User
 from app.domain.spreads import SPREADS
 from app.domain.stamp import stamp
+from app.graphs.recommend.nodes import focus_line, understand_intent
+from app.graphs.safety import safety_check
+from app.llm.prompting import CRISIS_TEMPLATE
 from app.llm.tracing import graph_config
 from app.schemas.api import RecommendIn, ResumeIn
 
@@ -86,6 +89,24 @@ def _payload(result: dict, rec_id: str) -> dict:
         "intent": result.get("intent") or {},
         "recommendations": result.get("recommendations") or [],
         "focus": result.get("focus") or "",
+    }
+
+
+@router.post("/focus")
+async def shorten_focus(body: RecommendIn, user: User = Depends(limited_user)):
+    question = " ".join(body.question.split())
+    if not question:
+        raise HTTPException(400, "请输入问题")
+    config = graph_config(thread_id=str(uuid.uuid4()), user_id=str(user.id), session_id=None, name="focus")
+    checked = await safety_check({"question": question}, config)
+    if checked.get("risk") == "crisis":
+        return {"status": "crisis", "focus": "", "message": CRISIS_TEMPLATE}
+    if len(question) <= 20:
+        return {"status": "ok", "focus": question}
+    result = await understand_intent({"question": question, "clarifications": []}, config)
+    return {
+        "status": "ok",
+        "focus": focus_line({"question": question, "intent": result.get("intent") or {}}),
     }
 
 

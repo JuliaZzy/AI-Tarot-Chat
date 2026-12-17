@@ -3,23 +3,26 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import current_user, get_db
+from app.core.deps import current_user, get_db, jwt_user_id
 from app.core.runtime import get_runtime
+from app.core.tasks import spawn
 from app.db.models import User
 from app.domain.draw_session import DrawSession
 from app.domain.errors import AppError, DrawError
 from app.domain.spreads import SPREADS, ask_date
 from app.domain.validate import order_cards, validate_draw
 from app.llm.prompting import present_card, present_cards, resolve_cards
-from app.memory.repository import get_or_create_active_session, get_session, save_picked_draw
+from app.memory.repository import (
+    ensure_draw_session,
+    get_or_create_active_session,
+    get_session,
+    save_picked_draw,
+)
 from app.memory.service import kick_idle_memory
-from app.schemas.api import CutIn, DrawIn, ManualDrawIn, PickIn
+from app.schemas.api import CutIn, DrawIn, ManualDrawIn, PickIn, ShuffleIn
 
 router = APIRouter(tags=["draws"])
-
-
-def _service() -> DrawSession:
-    return DrawSession(get_runtime().store)
+_session = DrawSession()
 
 
 async def _session_for_draw(db: AsyncSession, user: User, session_id: uuid.UUID | None):
@@ -38,31 +41,37 @@ def _spread_id(body: DrawIn) -> str:
     return body.spread_id
 
 
-async def _persist(db, data: dict, user: User, method: str):
-    return await save_picked_draw(
-        db,
-        draw_id=uuid.UUID(data["draw_id"]) if "draw_id" in data else uuid.uuid4(),
-        user_id=user.id,
-        session_id=uuid.UUID(data["session_id"]),
-        spread_id=data["spread_id"],
-        question=data["question"],
-        method=method,
-        cards=data["cards"],
-        significator=data.get("significator"),
-        intent=data.get("intent"),
-    )
+async def _persist_online(user_id: uuid.UUID, data: dict) -> None:
+    runtime = get_runtime()
+    async with runtime.session_factory() as db:
+        user = await db.get(User, user_id)
+        if user is None:
+            return
+        session = await ensure_draw_session(db, uuid.UUID(data["session_id"]), user_id)
+        await save_picked_draw(
+            db,
+            draw_id=uuid.UUID(data["draw_id"]),
+            user_id=user_id,
+            session_id=session.id,
+            spread_id=data["spread_id"],
+            question=data["question"],
+            method="online",
+            cards=data["cards"],
+            significator=data.get("significator"),
+            intent=data.get("intent"),
+        )
+    await kick_idle_memory(user_id)
 
 
 @router.post("/draws")
-async def start_draw(body: DrawIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def start_draw(body: DrawIn, user_id: uuid.UUID = Depends(jwt_user_id)):
     question = body.question.strip()
     if not question:
         raise HTTPException(400, "请输入问题")
-    session = await _session_for_draw(db, user, body.session_id)
     try:
-        return await _service().create(
-            user_id=str(user.id),
-            session_id=str(session.id),
+        return _session.create(
+            user_id=str(user_id),
+            session_id=str(body.session_id or uuid.uuid4()),
             spread_id=_spread_id(body),
             question=question,
             intent=body.intent,
@@ -73,17 +82,17 @@ async def start_draw(body: DrawIn, user: User = Depends(current_user), db: Async
 
 
 @router.post("/draws/{draw_id}/shuffle")
-async def shuffle(draw_id: str, user: User = Depends(current_user)):
+async def shuffle(draw_id: str, body: ShuffleIn, user_id: uuid.UUID = Depends(jwt_user_id)):
     try:
-        return await _service().shuffle(draw_id, str(user.id))
+        return _session.shuffle(body.token, str(user_id), draw_id)
     except DrawError as exc:
         raise HTTPException(exc.status, exc.message) from exc
 
 
 @router.post("/draws/{draw_id}/cut")
-async def cut(draw_id: str, body: CutIn, user: User = Depends(current_user)):
+async def cut(draw_id: str, body: CutIn, user_id: uuid.UUID = Depends(jwt_user_id)):
     try:
-        result = await _service().cut(draw_id, str(user.id), body.position)
+        result = _session.cut(body.token, str(user_id), draw_id, body.position)
     except DrawError as exc:
         raise HTTPException(exc.status, exc.message) from exc
     significator = result.get("significator")
@@ -96,11 +105,10 @@ async def cut(draw_id: str, body: CutIn, user: User = Depends(current_user)):
 async def pick(
     draw_id: str,
     body: PickIn,
-    user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    user_id: uuid.UUID = Depends(jwt_user_id),
 ):
     try:
-        data = await _service().pick(draw_id, str(user.id), body.numbers)
+        data = _session.pick(body.token, str(user_id), draw_id, body.numbers)
     except DrawError as exc:
         raise HTTPException(exc.status, exc.message) from exc
     if data["state"] != "picked":
@@ -110,10 +118,10 @@ async def pick(
             "picked_count": len(data["cards"]),
             "total": len(SPREADS[data["spread_id"]].positions),
             "numbers": data.get("used_numbers") or [],
+            "token": data["token"],
         }
-    data["draw_id"] = draw_id
-    row = await _persist(db, data, user, "online")
-    presented = present_cards(resolve_cards(data["spread_id"], data["cards"], ask_date(row.created_at)))
+    spawn(_persist_online(user_id, {**data, "draw_id": draw_id}))
+    presented = present_cards(resolve_cards(data["spread_id"], data["cards"], ask_date()))
     return {"state": "picked", "draw_id": draw_id, "cards": presented}
 
 

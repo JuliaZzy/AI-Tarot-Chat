@@ -1,5 +1,7 @@
+import asyncio
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from time import monotonic
 
 import structlog
 from sqlalchemy import delete, func, or_, select, update
@@ -73,6 +75,28 @@ async def create_session(db: AsyncSession, user_id: uuid.UUID) -> ChatSession:
     await db.commit()
     await db.refresh(row)
     return row
+
+
+async def ensure_draw_session(db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID) -> ChatSession:
+    row = await db.get(ChatSession, session_id)
+    if row is not None and row.user_id == user_id:
+        row.last_active_at = utcnow()
+        await db.commit()
+        await db.refresh(row)
+        return row
+    if row is None:
+        row = ChatSession(id=session_id, user_id=user_id)
+        db.add(row)
+        try:
+            await db.commit()
+            await db.refresh(row)
+            return row
+        except IntegrityError:
+            await db.rollback()
+            existing = await db.get(ChatSession, session_id)
+            if existing is not None and existing.user_id == user_id:
+                return existing
+    return await get_or_create_active_session(db, user_id)
 
 
 async def get_or_create_active_session(db: AsyncSession, user_id: uuid.UUID) -> ChatSession:
@@ -162,7 +186,14 @@ async def save_picked_draw(
         significator=significator,
     )
     db.add(row)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = await db.get(Draw, draw_id)
+        if existing is not None:
+            return existing
+        raise
     await db.refresh(row)
     return row
 
@@ -172,6 +203,22 @@ async def get_draw(db: AsyncSession, draw_id: uuid.UUID, user_id: uuid.UUID) -> 
     if row is None or row.user_id != user_id:
         return None
     return row
+
+
+async def wait_for_draw(
+    db: AsyncSession,
+    draw_id: uuid.UUID,
+    user_id: uuid.UUID,
+    timeout: float = 8.0,
+) -> Draw | None:
+    deadline = monotonic() + timeout
+    while True:
+        row = await db.get(Draw, draw_id, populate_existing=True)
+        if row is not None:
+            return row if row.user_id == user_id else None
+        if monotonic() >= deadline:
+            return None
+        await asyncio.sleep(0.03)
 
 
 async def latest_draw_for_session(db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID) -> Draw | None:

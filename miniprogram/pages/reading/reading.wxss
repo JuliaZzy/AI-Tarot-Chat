@@ -105,11 +105,36 @@
 .card-line {
   display: flex;
   align-items: center;
+  gap: 12rpx;
+  width: 100%;
+}
+
+.card-id {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8rpx 12rpx;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.fold-mark {
+  flex: none;
+  display: inline-block;
+  color: #e9c176;
+  font-size: 36rpx;
+  line-height: 40rpx;
+  transform: rotate(0deg);
+  transition: transform 0.2s ease;
+}
+
+.fold.open .card-line {
   padding-bottom: 16rpx;
   border-bottom: 1px solid rgba(233, 193, 118, 0.22);
+}
+
+.fold.open .fold-mark {
+  transform: rotate(90deg);
 }
 
 .card-no {
