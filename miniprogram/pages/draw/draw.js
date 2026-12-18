@@ -147,7 +147,7 @@ Page({
     dropdown: false,
     confirmText: "请选择一张牌",
     tableCards: [],
-    flyer: null,
+    flyers: [],
     revealing: false,
     gather: false,
     gatherMove: false,
@@ -157,6 +157,7 @@ Page({
     scrollPad: 0,
   },
   onLoad() {
+    this.resetPicks()
     this.bootstrap()
   },
   onUnload() {
@@ -193,6 +194,7 @@ Page({
       sigNamed: false,
       loadError: "",
     })
+    this._drawToken = offline ? "" : ritual.drawToken || ""
     if (!offline && ritual.significator && ritual.significator.image) {
       localize(ritual.significator.image).catch(() => {})
     }
@@ -276,7 +278,7 @@ Page({
       filledCount,
       complete: extra.holdComplete ? false : view.length > 0 && filledCount === view.length,
       hasCard: filledCount > 0,
-      progress: `${filledCount} / ${view.length}`,
+      progress: `${Math.max(filledCount, this._slotMap ? this._slotMap.size : 0)} / ${view.length}`,
       nextIndex: current ? current.index : "01",
       ...rest,
     })
@@ -369,12 +371,24 @@ Page({
       drawToken: mode === "online" ? ritual.drawToken || "" : "",
       sessionId: ritual.sessionId || this.data.sessionId,
       tableCards: this.makeTable(mode === "online" ? ritual : null),
-      flyer: null,
+      flyers: [],
     })
+    this.resetPicks()
     this.commitSlots(this.makeSlots(this.data.spread))
     if (mode === "offline") {
       getApp().globalData.ritual = { ...ritual, mode: "offline" }
     }
+  },
+  resetPicks() {
+    this._pickChain = Promise.resolve()
+    this._slotMap = new Map()
+    this._pickState = new Map()
+    this._landedWait = new Map()
+    this._landed = 0
+    this._revealCards = null
+    this._flyers = []
+    this._tableCards = null
+    this._drawToken = this.data.drawToken || ""
   },
   onTableCard(e) {
     const number = Number(e.currentTarget.dataset.n)
@@ -382,52 +396,76 @@ Page({
     this.pickCard(number)
   },
   async pickCard(number) {
-    if (this.data.busy || this.data.mode !== "online" || this.data.complete || this.data.sealed) return
+    if (this.data.mode !== "online" || this.data.complete || this.data.sealed) return
     if (!this.data.shuffled) return api.fail("请先完成洗牌和切牌")
+    if (!this._slotMap) this.resetPicks()
+    if (this._slotMap.has(number)) return
     const card = (this.data.tableCards || []).find((item) => item.n === number)
     if (!card || card.taken) return
-    const known = new Set(this.data.confirmedNumbers || [])
-    if (known.has(number)) return api.fail("这张牌已经抽过")
+    const used = new Set(this._slotMap.values())
+    let slotIndex = -1
+    for (let i = 0; i < (this.data.slots || []).length; i += 1) {
+      if (!used.has(i) && !(this.data.slots[i] && this.data.slots[i].card)) {
+        slotIndex = i
+        break
+      }
+    }
+    if (slotIndex < 0) return
+    this._slotMap.set(number, slotIndex)
+    const base = this._tableCards || this.data.tableCards
+    this._tableCards = base.map((item) => (item.n === number ? { ...item, taken: true, lift: true } : item))
     this.setData({
-      busy: true,
-      tableCards: this.data.tableCards.map((item) => (item.n === number ? { ...item, lift: true } : item)),
+      tableCards: this._tableCards,
+      progress: `${this._slotMap.size} / ${this.data.slots.length}`,
     })
+    this.launchFlyer(number, slotIndex, () => this.onFlyerLanded(number, slotIndex))
+    this._pickChain = (this._pickChain || Promise.resolve()).then(() => this.sendPick(number, slotIndex))
+  },
+  async sendPick(number, slotIndex) {
     try {
       const data = await api.post(`/draws/${this.data.drawId}/pick`, {
         numbers: [number],
-        token: this.data.drawToken,
+        token: this._drawToken || this.data.drawToken,
       })
       const ritual = getApp().globalData.ritual || {}
       ritual.drawSpent = true
-      if (data.token) {
-        ritual.drawToken = data.token
-        this.setData({ drawToken: data.token })
-      }
+      if (data.token) this._drawToken = data.token
+      ritual.drawToken = this._drawToken || ""
       getApp().globalData.ritual = ritual
-      const picked = data.state === "picked"
-      const numbers = data.numbers || []
-      const count = data.picked_count || numbers.length
-      const cards = data.cards || []
-      this.flyInto(number, () => {
-        if (picked) {
-          this.revealAll(cards)
-          this.setData({ confirmedNumbers: [], busy: false })
-          return
-        }
-        this.holdBacks(count)
-        this.setData({ confirmedNumbers: numbers, busy: false })
-      })
+      this.setData({ drawToken: this._drawToken || "" })
+      if (data.state === "picked") this._revealCards = data.cards || []
+      this._pickState = this._pickState || new Map()
+      this._pickState.set(number, "ok")
+      if (this._landedWait && this._landedWait.has(number)) this.fillSlot(slotIndex)
     } catch (error) {
       api.fail(error.message)
+      this._slotMap.delete(number)
+      this._pickState = this._pickState || new Map()
+      this._pickState.set(number, "fail")
+      const id = `${number}-${slotIndex}`
+      this._flyers = (this._flyers || []).filter((item) => item.id !== id)
+      const base = this._tableCards || this.data.tableCards
+      this._tableCards = base.map((item) => (item.n === number ? { ...item, taken: false, lift: false } : item))
       this.setData({
-        busy: false,
-        tableCards: (this.data.tableCards || []).map((item) => (item.n === number ? { ...item, lift: false } : item)),
+        flyers: this._flyers,
+        tableCards: this._tableCards,
+        progress: `${this._slotMap.size} / ${this.data.slots.length}`,
       })
     }
   },
-  holdBacks(count) {
+  onFlyerLanded(number, slotIndex) {
+    if (this._pickState && this._pickState.get(number) === "fail") return
+    if (!this._pickState || this._pickState.get(number) !== "ok") {
+      this._landedWait = this._landedWait || new Map()
+      this._landedWait.set(number, slotIndex)
+      return
+    }
+    this.fillSlot(slotIndex)
+  },
+  fillSlot(slotIndex) {
+    if (this.data.revealing) return
     const slots = this.data.slots.map((slot, index) => {
-      if (index >= count) return { ...slot, card: null, flipped: false, turning: false, named: false, landing: false }
+      if (index !== slotIndex || slot.card) return slot
       return {
         ...slot,
         card: { card_id: "", name: "", orientation: "upright", image: "", label: "" },
@@ -437,21 +475,20 @@ Page({
         landing: false,
       }
     })
-    this.commitSlots(slots, { number: "" })
-  },
-  flyInto(number, done) {
-    const slotIndex = this.data.slots.findIndex((slot) => !slot.card)
-    if (slotIndex < 0) {
-      done()
-      return
+    this._landed = (this._landed || 0) + 1
+    this.commitSlots(slots, { holdComplete: true })
+    if (this._revealCards && this._landed >= this._slotMap.size) {
+      const cards = this._revealCards
+      this._revealCards = null
+      this.revealAll(cards)
     }
-    this.measureAndFly(number, slotIndex, done)
   },
-  measureAndFly(number, slotIndex, done) {
+  launchFlyer(number, slotIndex, done) {
     const source = (this.data.tableCards || []).find((item) => item.n === number)
+    const id = `${number}-${slotIndex}`
     const finish = () => {
-      this.markTaken(number)
-      this.setData({ flyer: null })
+      this._flyers = (this._flyers || []).filter((item) => item.id !== id)
+      this.setData({ flyers: this._flyers })
       done()
     }
     const query = wx.createSelectorQuery().in(this)
@@ -465,45 +502,27 @@ Page({
         return
       }
       const rotate = source ? source.rotate : 0
-      const tableCards = (this.data.tableCards || []).map((item) =>
-        item.n === number ? { ...item, taken: true, lift: false } : item
-      )
-      this.setData({
-        tableCards,
-        flyer: {
-          on: true,
-          move: false,
-          left: src.left,
-          top: src.top,
-          width: src.width,
-          height: src.height,
-          rotate,
-        },
-      })
+      const flyer = {
+        id,
+        move: false,
+        left: src.left,
+        top: src.top,
+        width: src.width,
+        height: src.height,
+        rotate,
+      }
+      this._flyers = (this._flyers || []).concat(flyer)
+      this.setData({ flyers: this._flyers })
       this.later(48, () => {
-        this.setData({
-          flyer: {
-            on: true,
-            move: true,
-            left: dst.left,
-            top: dst.top,
-            width: dst.width,
-            height: dst.height,
-            rotate: 0,
-          },
-        })
+        this._flyers = (this._flyers || []).map((item) =>
+          item.id === id
+            ? { ...item, move: true, left: dst.left, top: dst.top, width: dst.width, height: dst.height, rotate: 0 }
+            : item
+        )
+        this.setData({ flyers: this._flyers })
       })
-      this.later(900, () => {
-        done()
-        this.later(40, () => this.setData({ flyer: null }))
-      })
+      this.later(900, finish)
     })
-  },
-  markTaken(number) {
-    const tableCards = (this.data.tableCards || []).map((item) =>
-      item.n === number ? { ...item, taken: true, lift: false } : item
-    )
-    this.setData({ tableCards })
   },
   revealAll(cards) {
     const slots = this.data.slots.map((slot, index) => {
@@ -537,13 +556,12 @@ Page({
     return { width: info.windowWidth, height: info.windowHeight }
   },
   pinDrawn() {
-    const rpx = this.windowSize().width / 750
     this.setData({
       gather: true,
       gatherMove: true,
       pillOn: false,
       scrollPad: 0,
-      pillStyle: `margin-top:${Math.round(48 * rpx)}px;`,
+      pillStyle: "",
       gatherStyle: "transform:none;",
     })
     this.later(1100, () => this.playFlipAll())

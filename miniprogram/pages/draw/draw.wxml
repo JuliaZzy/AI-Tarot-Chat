@@ -71,7 +71,7 @@
         <text class="slot-sub {{item.card ? (item.named ? 'named' : 'unnamed') : 'dim'}}">{{item.card && item.named ? item.card.name + ' · ' + (item.card.orientation === 'reversed' ? '逆位' : '正位') : '等待揭晓'}}</text>
       </view>
     </view>
-    <button wx:if="{{gather}}" class="interpret-pill {{pillOn ? 'show' : ''}}" style="{{pillStyle}}" hover-class="pressed" disabled="{{!pillOn || busy}}" bindtap="interpret">查看牌面解析</button>
+    <button wx:if="{{gather}}" class="interpret-pill {{pillOn ? 'show' : ''}}" style="{{pillStyle}}" hover-class="pressed" disabled="{{!pillOn || busy}}" bindtap="interpret"><text class="interpret-pill-text">查看牌面解析</text></button>
     </view>
     </view>
 
@@ -220,9 +220,10 @@
     </view>
   </view>
   <view
-    wx:if="{{flyer}}"
-    class="flyer {{flyer.move ? 'move' : ''}}"
-    style="left:{{flyer.left}}px;top:{{flyer.top}}px;width:{{flyer.width}}px;height:{{flyer.height}}px;transform:rotate({{flyer.rotate}}deg);"
+    wx:for="{{flyers}}"
+    wx:key="id"
+    class="flyer {{item.move ? 'move' : ''}}"
+    style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px;transform:rotate({{item.rotate}}deg);"
   >
     <card-back />
   </view>

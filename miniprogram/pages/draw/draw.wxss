@@ -24,6 +24,9 @@
 .table-bed.fade {
   opacity: 0;
   pointer-events: none;
+  height: 0;
+  margin: 0;
+  overflow: hidden;
 }
 
 .flow.revealing .mode {
@@ -199,6 +202,7 @@
 .online-drawn.gather.move {
   position: relative;
   z-index: 6;
+  margin-top: -16rpx;
   transform: none !important;
 }
 
@@ -207,25 +211,39 @@
   transition: width 1100ms cubic-bezier(0.22, 0.8, 0.2, 1);
 }
 
+.online-drawn.gather .spread {
+  margin-top: 0;
+}
+
 .interpret-pill {
   position: relative;
   z-index: 3;
   display: flex;
+  align-items: center;
+  justify-content: center;
   width: max-content;
   max-width: 86%;
-  margin-left: auto;
-  margin-right: auto;
-  padding: 22rpx 56rpx;
+  height: 88rpx;
+  margin: 20rpx auto 0;
+  padding: 0 64rpx;
+  box-sizing: border-box;
   border-radius: 999rpx;
   background: #e9c176;
   color: #412d00;
   font-size: 28rpx;
   font-weight: 600;
-  line-height: 44rpx;
+  line-height: 88rpx;
+  text-align: center;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   transition: opacity 520ms ease;
+}
+
+.interpret-pill-text {
+  display: block;
+  line-height: 88rpx;
+  text-align: center;
 }
 
 .interpret-pill.show {
@@ -298,10 +316,11 @@
 }
 
 .spread {
-  margin-top: 8rpx;
+  margin-top: 56rpx;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-content: flex-start;
   gap: 28rpx 20rpx;
 }
 

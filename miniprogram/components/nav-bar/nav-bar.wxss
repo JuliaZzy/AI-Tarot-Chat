@@ -10,16 +10,26 @@
   box-sizing: border-box;
 }
 
+.mark-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
 .row {
+  position: relative;
   height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  box-sizing: border-box;
 }
 
 .brand {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 12rpx;
 }
 
@@ -37,15 +47,31 @@
   font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
 }
 
-.title {
-  font-size: 36rpx;
-  max-width: 380rpx;
+.brand-name {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 420rpx);
+  font-size: 36rpx;
+  line-height: 44px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 .icon {
+  position: relative;
+  z-index: 2;
   width: 72rpx;
   height: 72rpx;
   border-radius: 999rpx;
@@ -64,6 +90,9 @@
 }
 
 .end {
+  position: relative;
+  z-index: 2;
+  margin-left: auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;

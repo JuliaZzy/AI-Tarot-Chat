@@ -11,7 +11,11 @@ Component({
   },
   data: {
     statusBar: 20,
-    spacer: 64,
+    markTop: 4,
+    markHeight: 32,
+    markPad: 16,
+    rowGap: 8,
+    spacer: 108,
     padRight: 16,
     musicOn: true,
   },
@@ -21,9 +25,26 @@ Component({
       const statusBar = info.statusBarHeight || 20
       const menu = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null
       const width = info.windowWidth || 375
-      let padRight = 16
-      if (menu && menu.left > 0 && menu.left < width) padRight = Math.max(16, width - menu.left + 8)
-      this.setData({ statusBar, spacer: statusBar + 44, padRight, musicOn: music.isOn() })
+      const side = Math.round(width * 40 / 750)
+      let markTop = 4
+      let markHeight = 32
+      let markPad = side
+      const rowGap = 8
+      if (menu && menu.height) {
+        markTop = Math.max(0, Math.round((menu.top || statusBar) - statusBar))
+        markHeight = Math.round(menu.height)
+        if (menu.left > 0 && menu.left < width) markPad = Math.max(side, Math.round(width - menu.left + 8))
+      }
+      this.setData({
+        statusBar,
+        markTop,
+        markHeight,
+        markPad,
+        rowGap,
+        padRight: side,
+        spacer: statusBar + markTop + markHeight + rowGap + 44,
+        musicOn: music.isOn(),
+      })
     },
   },
   pageLifetimes: {

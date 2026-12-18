@@ -1,12 +1,12 @@
-<view class="bar" style="padding-top: {{statusBar}}px; padding-right: {{padRight}}px">
-  <view class="row">
-    <block wx:if="{{brand}}">
-      <view class="brand">
-        <text class="spark">✦</text>
-        <text class="brand-name serif">秘境塔罗</text>
-      </view>
-    </block>
-    <block wx:else>
+<view class="bar" style="padding-top: {{statusBar}}px;">
+  <view class="mark-row" style="height: {{markHeight}}px; margin-top: {{markTop}}px; padding-right: {{markPad}}px;">
+    <view class="brand">
+      <text class="spark">✦</text>
+      <text class="brand-name serif">阿塔小夜灯</text>
+    </view>
+  </view>
+  <view class="row" style="margin-top: {{rowGap}}px; padding-right: {{padRight}}px;">
+    <block wx:if="{{!brand}}">
       <view wx:if="{{showBack}}" class="icon" hover-class="pressed" bindtap="onBack">‹</view>
       <view wx:else class="icon ghost"></view>
       <text class="title serif">{{title}}</text>
