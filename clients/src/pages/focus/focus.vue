@@ -3,9 +3,8 @@
 <view class="page">
   <nav-bar title="默念" :show-back="(true)" />
   <view :class="&quot;flow &quot; + (motion)" v-if="!crisis">
-    <text class="lead">{{intro}}</text>
-    <view class="grow"></view>
     <view class="mantra">
+      <text class="lead">{{intro}}</text>
       <text class="mark">你的问题</text>
       <view v-if="settling" class="breath"></view>
       <template v-else>
@@ -14,9 +13,8 @@
       </template>
       <text class="count-hint">心里说清楚就好</text>
       <text v-if="shown" class="rephrase" hover-class="pressed" @tap="toggleEdit">{{editing ? '就用这句' : '换个说法'}}</text>
+      <text class="note">{{outro}}</text>
     </view>
-    <view class="grow"></view>
-    <text class="note">{{outro}}</text>
     <button class="btn-primary block ready" hover-class="pressed" :disabled="(settling)" @tap="goDraw">我念好了</button>
   </view>
   <view :class="&quot;flow &quot; + (motion)" v-else>
@@ -48,16 +46,16 @@ const INTRO_LINES = [
 ]
 
 const OUTRO_LINES = [
-  "把问题交出去。不必急着要答案。",
-  "这一次呼吸，是你与牌的约定。想好了，再伸手。",
-  "星辰已经就位。你要做的，只是把问题说全。",
-  "意念至，牌序已在暗中排好。你只需默念。",
-  "心静下来的这一刻，牌已经在听了。",
-  "念得清楚就好。牌等得起。",
-  "不必出声，心里说清楚就好。",
-  "心里的话放轻一点。",
-  "深呼吸一次，然后点下面的按钮。",
-  "问题已经交出去了。接下来，交给牌。",
+  "把这句话默念3遍，再把问题交出去。",
+  "与牌约定之前，先把这句话默念3遍。",
+  "星辰已经就位。你要做的，是把这句话默念3遍。",
+  "牌序已在暗中排好。默念3遍，然后交给牌。",
+  "牌已经在听了。把这句话默念3遍。",
+  "不必出声。在心里把这句话默念3遍。",
+  "心里的话放轻一点，默念3遍就好。",
+  "先深呼吸一次，再把这句话默念3遍。",
+  "问题交出去之前，默念3遍。",
+  "接下来交给牌。在那之前，默念3遍。",
 ]
 
 function pickLine(lines, lastIndex) {
@@ -171,6 +169,7 @@ export default definition
 .lead,
 .note {
   display: block;
+  margin: 0;
   color: #c1c8c5;
   font-size: 28rpx;
   line-height: 48rpx;
@@ -178,21 +177,20 @@ export default definition
   white-space: pre-line;
 }
 
-.lead {
-  margin-top: 24rpx;
-}
-
 .mantra {
-  margin-top: 48rpx;
-  padding: 56rpx 36rpx 48rpx;
+  flex: 1;
+  margin-top: 12rpx;
+  padding: 64rpx 40rpx;
   border-radius: 28rpx;
   border: 1px solid rgba(233, 193, 118, 0.45);
   background: radial-gradient(circle at 50% 0%, rgba(29, 59, 54, 0.9), rgba(16, 22, 21, 0.96) 70%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24rpx;
+  justify-content: center;
+  gap: 48rpx;
   text-align: center;
+  box-sizing: border-box;
 }
 
 .mark {
@@ -238,17 +236,14 @@ export default definition
   letter-spacing: 2rpx;
 }
 
-.note {
-  margin-top: 36rpx;
-}
-
 .grow {
   flex: 1;
   min-height: 48rpx;
 }
 
 .ready {
-  margin-top: 36rpx;
+  flex: none;
+  margin-top: 28rpx;
 }
 
 @keyframes breath {

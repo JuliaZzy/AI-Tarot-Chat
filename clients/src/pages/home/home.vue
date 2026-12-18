@@ -1,6 +1,7 @@
 <!-- Generated from miniprogram/pages/home/home; edit the source and run npm run sync. -->
 <template>
-<view class="page" @touchstart="primeMusic">
+<view class="page" @touchstart="primeMusic" @tap="primeMusic">
+  <view class="tab-stage" :style="(tabShift)">
   <nav-bar :brand="(true)" />
   <view :class="&quot;flow &quot; + (motion)">
   <view class="flow-before"></view>
@@ -45,6 +46,7 @@
   <view class="footer">支持线上随机抽牌 · 线下实体牌面录入</view>
   <view class="flow-after"></view>
   </view>
+  </view>
   <tab-bar current="ask" />
 
   <view :class="&quot;mask &quot; + (modalClosing ? 'closing' : '')" v-if="modal || modalClosing" @tap="closeModal">
@@ -53,7 +55,7 @@
         <view class="dialog-copy">
           <text class="kicker mono">{{step === 'clarify' ? 'STEP 02 · 补充说明' : 'STEP 01 · 问卜启示'}}</text>
           <text class="dialog-title serif">{{step === 'clarify' ? '再告诉我一点' : step === 'crisis' ? '先停在这里' : '输入你想了解的内容'}}</text>
-          <text class="dialog-desc">{{step === 'clarify' ? clarifyQuestion : step === 'crisis' ? crisisMessage : '描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境'}}</text>
+          <text v-if="step !== 'ask'" class="dialog-desc">{{step === 'clarify' ? clarifyQuestion : crisisMessage}}</text>
         </view>
         <view class="close" hover-class="pressed" @tap="closeModal">×</view>
       </view>
@@ -61,7 +63,7 @@
       <template v-if="step === 'ask'">
         <view class="field">
           <text class="field-label">你的困惑或问题</text>
-          <textarea class="area" maxlength="1000" :value="(question)" placeholder="" placeholder-class="ph" @input="onQuestion" />
+          <textarea class="area" maxlength="1000" :value="(question)" placeholder="描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境" placeholder-class="ask-ph" @input="onQuestion" />
         </view>
       </template>
 
@@ -132,6 +134,7 @@ import C4 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
 import cache from "../../utils/cache"
 import music from "../../utils/music"
+import tabSlide from "../../utils/tab-slide"
 import { cached, localize } from "../../utils/images"
 
 const CRISIS_WORDS = ["自杀", "自尽", "自残", "轻生", "结束生命", "不想活", "活不下去", "割腕", "跳楼", "kill myself", "suicide", "self-harm", "end my life", "没有活着的意义", "活着没意思", "伤害自己", "不想醒过来", "结束一切"]
@@ -206,26 +209,33 @@ function groupSpreads(spreads) {
 //   return groups
 // }
 
+const pageData = {
+  question: "",
+  hasPrompt: false,
+  modal: false,
+  step: "ask",
+  recId: "",
+  clarifyQuestion: "",
+  clarifyAnswer: "",
+  crisisMessage: "",
+  busy: false,
+  waitLabel: "正在推荐牌阵",
+  modalClosing: false,
+  catalog: false,
+  catalogClosing: false,
+  catalogLoading: false,
+  catalogError: "",
+  groups: [],
+  motion: "page-enter",
+  sealDown: false,
+  tabShift: "",
+}
+tabSlide.watch(pageData)
+
 const definition = definePage({
-  data: {
-    question: "",
-    hasPrompt: false,
-    modal: false,
-    step: "ask",
-    recId: "",
-    clarifyQuestion: "",
-    clarifyAnswer: "",
-    crisisMessage: "",
-    busy: false,
-    waitLabel: "正在推荐牌阵",
-    modalClosing: false,
-    catalog: false,
-    catalogClosing: false,
-    catalogLoading: false,
-    catalogError: "",
-    groups: [],
-    motion: "page-enter",
-    sealDown: false,
+  data: pageData,
+  onLoad() {
+    tabSlide.prepare(this)
   },
   primeMusic() {
     music.start()
@@ -483,11 +493,15 @@ export default definition
 <style scoped>
 .page {
   height: 100vh;
+  overflow: hidden;
+}
+
+.tab-stage {
+  height: 100%;
   display: flex;
   flex-direction: column;
   padding: 0 40rpx calc(128rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
-  overflow: hidden;
 }
 
 .flow {
@@ -828,6 +842,11 @@ export default definition
   color: #dfe3e1;
   font-size: 28rpx;
   line-height: 44rpx;
+}
+
+.ask-ph,
+.area::placeholder {
+  color: rgba(193, 200, 197, 0.42);
 }
 
 .dialog-actions {

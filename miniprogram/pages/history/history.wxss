@@ -1,5 +1,9 @@
 .page {
   min-height: 100vh;
+}
+
+.tab-stage {
+  min-height: 100vh;
   padding: 12rpx 40rpx calc(140rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }

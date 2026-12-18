@@ -1,6 +1,7 @@
 const api = require("../../utils/api")
 const cache = require("../../utils/cache")
 const music = require("../../utils/music")
+const tabSlide = require("../../utils/tab-slide")
 const { cached, localize } = require("../../utils/images")
 
 const CRISIS_WORDS = ["自杀", "自尽", "自残", "轻生", "结束生命", "不想活", "活不下去", "割腕", "跳楼", "kill myself", "suicide", "self-harm", "end my life", "没有活着的意义", "活着没意思", "伤害自己", "不想醒过来", "结束一切"]
@@ -75,26 +76,33 @@ function groupSpreads(spreads) {
 //   return groups
 // }
 
+const pageData = {
+  question: "",
+  hasPrompt: false,
+  modal: false,
+  step: "ask",
+  recId: "",
+  clarifyQuestion: "",
+  clarifyAnswer: "",
+  crisisMessage: "",
+  busy: false,
+  waitLabel: "正在推荐牌阵",
+  modalClosing: false,
+  catalog: false,
+  catalogClosing: false,
+  catalogLoading: false,
+  catalogError: "",
+  groups: [],
+  motion: "page-enter",
+  sealDown: false,
+  tabShift: "",
+}
+tabSlide.watch(pageData)
+
 Page({
-  data: {
-    question: "",
-    hasPrompt: false,
-    modal: false,
-    step: "ask",
-    recId: "",
-    clarifyQuestion: "",
-    clarifyAnswer: "",
-    crisisMessage: "",
-    busy: false,
-    waitLabel: "正在推荐牌阵",
-    modalClosing: false,
-    catalog: false,
-    catalogClosing: false,
-    catalogLoading: false,
-    catalogError: "",
-    groups: [],
-    motion: "page-enter",
-    sealDown: false,
+  data: pageData,
+  onLoad() {
+    tabSlide.prepare(this)
   },
   primeMusic() {
     music.start()

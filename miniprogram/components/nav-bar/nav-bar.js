@@ -61,6 +61,7 @@ Component({
     onBookmark() {
       this.triggerEvent("bookmark")
     },
+    keepMusic() {},
     onMusic() {
       this.setData({ musicOn: music.toggle() })
     },

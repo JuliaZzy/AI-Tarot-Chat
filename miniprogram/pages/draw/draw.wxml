@@ -1,7 +1,7 @@
 <view class="page">
   <nav-bar title="{{spread && spread.name_zh || '牌阵'}}" show-back="{{true}}" right-text="{{progress}}" />
 
-  <view class="flow {{motion}}">
+  <view class="flow {{motion}} {{revealing ? 'revealing' : ''}}" style="{{scrollPad ? 'padding-bottom:' + scrollPad + 'px' : ''}}">
   <view wx:if="{{loadError}}" class="pending">
     <text>{{loadError}}</text>
     <button class="btn-secondary retry" hover-class="pressed" bindtap="bootstrap">重试</button>
@@ -11,17 +11,16 @@
   </view>
 
   <block wx:else>
-    <view class="mode {{sealed || complete ? 'gone' : ''}}">
+    <view class="mode {{complete && !revealing ? 'gone' : ''}}">
       <view class="mode-thumb {{mode === 'offline' ? 'to-right' : ''}}"></view>
       <view class="mode-item {{mode === 'online' ? 'on' : ''}}" data-mode="online" bindtap="onMode">线上仪式抽牌</view>
       <view class="mode-item {{mode === 'offline' ? 'on' : ''}}" data-mode="offline" bindtap="onMode">线下实体牌录入</view>
     </view>
 
-    <view class="table-bed">
-      <table-stage></table-stage>
     <view class="deck-window" bindtouchstart="onDeckStart" bindtouchend="onDeckEnd">
     <view class="deck-track {{mode === 'offline' ? 'show-offline' : ''}}">
     <view class="deck-pane">
+    <view id="online-drawn" class="online-drawn {{gather ? 'gather' : ''}} {{gatherMove ? 'move' : ''}}" style="{{gatherStyle}}">
     <view wx:if="{{significator}}" class="sig">
       <view class="sig-face">
         <view class="flip {{sigFlipped ? 'flipped' : ''}} {{sigTurning ? 'turning' : ''}}">
@@ -64,7 +63,7 @@
             <view class="empty-inner">
               <text class="empty-index mono">{{item.index}}</text>
               <text class="empty-mark">{{item.state === 'next' ? '+' : '▢'}}</text>
-              <text class="empty-label">{{item.state === 'next' ? '点此填写' : '待抽'}}</text>
+              <text class="empty-label">{{item.state === 'next' ? '请在桌面上抽牌' : '待抽'}}</text>
             </view>
           </view>
         </view>
@@ -72,29 +71,7 @@
         <text class="slot-sub {{item.card ? (item.named ? 'named' : 'unnamed') : 'dim'}}">{{item.card && item.named ? item.card.name + ' · ' + (item.card.orientation === 'reversed' ? '逆位' : '正位') : '等待揭晓'}}</text>
       </view>
     </view>
-    <text wx:if="{{!sealed && !complete}}" class="footer">点开亮着的牌位，一次填一个 1–78 的数字</text>
-    <view wx:if="{{!sealed && !complete}}" class="ribbon-wrap">
-      <text class="ribbon-kicker mono">牌已排开 · 1–78</text>
-      <scroll-view
-        class="ribbon-scroll"
-        scroll-x
-        scroll-into-view="{{ribbonInto}}"
-        scroll-with-animation
-        enhanced
-        show-scrollbar="{{false}}"
-      >
-        <view class="ribbon">
-          <view
-            wx:for="{{ribbon}}"
-            wx:key="n"
-            id="ribbon-{{item.n}}"
-            class="ribbon-card {{item.taken ? 'taken' : ''}} {{item.lift ? 'lift' : ''}}"
-          >
-            <card-back quiet="{{true}}" />
-            <text class="ribbon-n mono">{{item.n}}</text>
-          </view>
-        </view>
-      </scroll-view>
+    <button wx:if="{{gather}}" class="interpret-pill {{pillOn ? 'show' : ''}}" style="{{pillStyle}}" hover-class="pressed" disabled="{{!pillOn || busy}}" bindtap="interpret">查看牌面解析</button>
     </view>
     </view>
 
@@ -131,9 +108,28 @@
     </view>
     </view>
     </view>
+
+    <view class="table-bed {{revealing ? 'fade' : ''}}">
+      <table-stage>
+        <view wx:if="{{mode === 'online' && !complete}}" class="scatter">
+          <view
+            wx:for="{{tableCards}}"
+            wx:key="n"
+            id="table-card-{{item.n}}"
+            class="table-card {{item.taken ? 'taken' : ''}} {{item.lift ? 'lift' : ''}}"
+            style="left:{{item.left}}%;top:{{item.top}}%;z-index:{{item.z}};"
+            data-n="{{item.n}}"
+            bindtap="onTableCard"
+          >
+            <view class="table-card-spin" style="transform:rotate({{item.rotate}}deg);">
+              <card-back />
+            </view>
+          </view>
+        </view>
+      </table-stage>
     </view>
 
-    <view wx:if="{{complete}}" class="panel rise">
+    <view wx:if="{{complete && !gather}}" class="panel rise">
       <button class="btn-primary block" hover-class="pressed" disabled="{{busy}}" bindtap="interpret">查看牌面解析</button>
     </view>
   </block>
@@ -223,32 +219,10 @@
       <button class="btn-primary block confirm" hover-class="pressed" bindtap="confirmCard">{{confirmText}}</button>
     </view>
   </view>
-  <view class="mask num-mask {{numberClosing ? 'closing' : ''}}" wx:if="{{numberOpen || numberClosing}}" bindtap="closeNumber" catchtouchmove="noop">
-    <view class="num-dialog" catchtap="noop">
-      <text class="kicker mono">牌位 {{numberSlot.index}}</text>
-      <text class="num-title serif">{{numberSlot.name}}</text>
-      <text class="num-desc">填一个 1–78 的数字，对应这一张牌。先不揭晓。</text>
-      <input
-        class="num"
-        type="number"
-        maxlength="2"
-        focus="{{numberOpen}}"
-        placeholder="如 36"
-        placeholder-class="ph"
-        value="{{number}}"
-        bindinput="onNumber"
-        bindconfirm="drawNumber"
-      />
-      <view class="num-actions">
-        <button class="btn-quiet" hover-class="pressed" bindtap="closeNumber">返回</button>
-        <button class="btn-primary" hover-class="pressed" disabled="{{busy}}" bindtap="drawNumber">确认这张</button>
-      </view>
-    </view>
-  </view>
   <view
     wx:if="{{flyer}}"
     class="flyer {{flyer.move ? 'move' : ''}}"
-    style="left:{{flyer.left}}px;top:{{flyer.top}}px;width:{{flyer.width}}px;height:{{flyer.height}}px;"
+    style="left:{{flyer.left}}px;top:{{flyer.top}}px;width:{{flyer.width}}px;height:{{flyer.height}}px;transform:rotate({{flyer.rotate}}deg);"
   >
     <card-back />
   </view>

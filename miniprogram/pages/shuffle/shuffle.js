@@ -111,17 +111,12 @@ Page({
     if (this.data.deckPose === "cutting" || this.data.leaving) return
     this._motionGen = (this._motionGen || 0) + 1
     const gen = this._motionGen
-    // Two riffles: split into two hands, cascade the cards together, snap the deck square.
+    // One gentle riffle: split, cascade together, press the deck square.
     const steps = [
-      ["split", 520],
-      ["riffle", 980],
-      ["bridge", 280],
-      ["square", 460],
-      ["splitB", 520],
-      ["riffleB", 980],
-      ["bridge", 280],
-      ["square", 460],
-      ["", 360],
+      ["split", 300],
+      ["riffle", 580],
+      ["square", 260],
+      ["", 40],
     ]
     const run = (index) => {
       if (this._left || this._motionGen !== gen || this.data.leaving) return
@@ -131,7 +126,6 @@ Page({
         if (this._left || this._motionGen !== gen || this.data.leaving) return
         const next = index + 1
         if (next < steps.length) run(next)
-        else if (this.data.shuffling) run(0)
       }, step[1])
     }
     run(0)
@@ -188,11 +182,12 @@ Page({
       ritual.mode = "online"
       ritual.drawSpent = false
       getApp().globalData.ritual = ritual
-      this.setData({ leaving: true, deckPose: "cutting", note: "" })
+      const pose = significator ? "cutting-sig" : "cutting"
+      this.setData({ leaving: true, deckPose: pose, note: "" })
       this._leaveTimer = setTimeout(() => {
         if (this._left) return
         wx.redirectTo({ url: "/pages/focus/focus" })
-      }, 980)
+      }, significator ? 2100 : 2500)
     } catch (error) {
       api.fail(error.message)
       this.setData({ busy: false })

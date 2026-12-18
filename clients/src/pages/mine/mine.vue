@@ -1,6 +1,7 @@
 <!-- Generated from miniprogram/pages/mine/mine; edit the source and run npm run sync. -->
 <template>
 <view class="page">
+  <view class="tab-stage" :style="(tabShift)">
   <nav-bar title="本命" />
 
   <view class="section">
@@ -62,6 +63,7 @@
       </view>
     </view>
   </template>
+  </view>
   <tab-bar current="self" />
   <veil />
 </view>
@@ -77,6 +79,7 @@ import C4 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
 import cache from "../../utils/cache"
 import deck from "../../utils/deck"
+import tabSlide from "../../utils/tab-slide"
 
 function formatTime(iso) {
   const date = new Date(iso)
@@ -85,13 +88,20 @@ function formatTime(iso) {
   return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`
 }
 
+const pageData = {
+  loading: true,
+  facts: [],
+  episodes: [],
+  decks: [],
+  deckId: deck.current(),
+  tabShift: "",
+}
+tabSlide.watch(pageData)
+
 const definition = definePage({
-  data: {
-    loading: true,
-    facts: [],
-    episodes: [],
-    decks: [],
-    deckId: deck.current(),
+  data: pageData,
+  onLoad() {
+    tabSlide.prepare(this)
   },
   onShow() {
     this.setData({ deckId: deck.current() })
@@ -179,6 +189,10 @@ export default definition
 </script>
 <style scoped>
 .page {
+  min-height: 100vh;
+}
+
+.tab-stage {
   min-height: 100vh;
   padding: 8rpx 40rpx calc(140rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;

@@ -46,7 +46,11 @@
               </view>
               <text class="fold-mark">›</text>
             </view>
-            <rich-text v-if="item.open" class="rich" :nodes="(cardNodes[index])" />
+            <view class="fold-body">
+              <view class="fold-inner">
+                <rich-text class="rich" :nodes="(cardNodes[index])" />
+              </view>
+            </view>
           </view>
         </template>
       </template>
@@ -55,7 +59,11 @@
           <text class="article-title serif">逐张解读</text>
           <text class="fold-mark">›</text>
         </view>
-        <rich-text v-if="cardSectionOpen" class="rich" :nodes="(cardSectionNodes)" />
+        <view class="fold-body">
+          <view class="fold-inner">
+            <rich-text class="rich" :nodes="(cardSectionNodes)" />
+          </view>
+        </view>
       </view>
     </view>
   </template>
@@ -388,6 +396,10 @@ export default definition
   min-width: 0;
 }
 
+.fold {
+  gap: 0;
+}
+
 .fold-mark {
   flex: none;
   display: inline-block;
@@ -395,16 +407,43 @@ export default definition
   font-size: 36rpx;
   line-height: 40rpx;
   transform: rotate(0deg);
-  transition: transform 0.2s ease;
+  transition: transform 640ms cubic-bezier(0.4, 0, 0.15, 1);
+}
+
+.fold .card-line {
+  border-bottom: 1px solid transparent;
+  transition: padding-bottom 640ms cubic-bezier(0.4, 0, 0.15, 1), border-color 640ms ease;
 }
 
 .fold.open .card-line {
   padding-bottom: 16rpx;
-  border-bottom: 1px solid rgba(233, 193, 118, 0.22);
+  border-bottom-color: rgba(233, 193, 118, 0.22);
 }
 
 .fold.open .fold-mark {
   transform: rotate(90deg);
+}
+
+.fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 640ms cubic-bezier(0.4, 0, 0.15, 1);
+}
+
+.fold.open .fold-body {
+  grid-template-rows: 1fr;
+}
+
+.fold-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 520ms ease, padding-top 640ms cubic-bezier(0.4, 0, 0.15, 1);
+}
+
+.fold.open .fold-inner {
+  opacity: 1;
+  padding-top: 12rpx;
 }
 
 .card-no {
@@ -544,6 +583,15 @@ export default definition
 
 .dialog-desc {
   text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold-mark,
+  .fold .card-line,
+  .fold-body,
+  .fold-inner {
+    transition: none !important;
+  }
 }
 
 </style>

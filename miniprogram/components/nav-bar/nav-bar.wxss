@@ -3,7 +3,8 @@
   top: 0;
   left: 0;
   right: 0;
-  z-index: 20;
+  z-index: 40;
+  transform: none;
   background: rgba(15, 20, 19, 0.96);
   padding-left: 40rpx;
   box-sizing: border-box;

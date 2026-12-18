@@ -2,6 +2,7 @@
 import api from './platform/api'
 import { baseUrl } from './platform/config'
 import sealFont from './utils/seal-font'
+import music from './utils/music'
 // #ifdef H5
 import { Capacitor } from '@capacitor/core'
 import { App as NativeApp } from '@capacitor/app'
@@ -12,6 +13,7 @@ export default {
   onLaunch() {
     if (uni.loadFontFace) uni.loadFontFace({ global: true, family: sealFont.family, source: sealFont.source, fail() {} })
     api.login().catch((error) => api.fail(error.message))
+    music.start()
     // #ifdef H5
     if (Capacitor.isNativePlatform()) {
       NativeApp.addListener('backButton', () => {
@@ -20,6 +22,9 @@ export default {
       })
     }
     // #endif
+  },
+  onShow() {
+    music.start()
   },
 }
 </script>

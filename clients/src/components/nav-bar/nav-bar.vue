@@ -16,7 +16,7 @@
     <view class="end">
       <view v-if="!brand &amp;&amp; showBookmark" class="icon" hover-class="pressed" @tap="onBookmark">☆</view>
       <text v-else-if="!brand &amp;&amp; rightText" class="count mono">{{rightText}}</text>
-      <view :class="&quot;icon speaker &quot; + (musicOn ? 'on' : '')" hover-class="pressed" @tap.stop="onMusic">
+      <view :class="&quot;icon speaker &quot; + (musicOn ? 'on' : '')" hover-class="pressed" @touchstart.stop="keepMusic" @tap.stop="onMusic">
         <view class="horn">
           <view class="horn-base"></view>
           <view class="horn-cone"></view>
@@ -97,6 +97,7 @@ const definition = defineComponent({
     onBookmark() {
       this.triggerEvent("bookmark")
     },
+    keepMusic() {},
     onMusic() {
       this.setData({ musicOn: music.toggle() })
     },
@@ -112,7 +113,8 @@ export default definition
   top: 0;
   left: 0;
   right: 0;
-  z-index: 20;
+  z-index: 40;
+  transform: none;
   background: rgba(15, 20, 19, 0.96);
   padding-left: 40rpx;
   box-sizing: border-box;

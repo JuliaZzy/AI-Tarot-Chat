@@ -4,6 +4,9 @@ const PATH = "/music/hypnotic-piano.mp3"
 let audio = null
 let opening = null
 let enabled = true
+let playing = false
+let starting = false
+let armed = false
 
 function onPhone() {
   try {
@@ -40,7 +43,8 @@ function source() {
   const remote = api.media(PATH)
   const download = remote.startsWith("cloud:") || onPhone()
   if (!download || !canSave()) {
-    return remote.startsWith("cloud:") ? Promise.reject(new Error("音乐读取失败")) : Promise.resolve(remote)
+    if (remote.startsWith("cloud:")) return Promise.reject(new Error("音乐读取失败"))
+    return remote
   }
   const path = localPath()
   return exists(path).then((ready) => {
@@ -51,8 +55,47 @@ function source() {
 }
 
 function play(player) {
-  if (!player || player.paused === false) return
-  player.play()
+  if (!player || !enabled || playing || starting) return
+  starting = true
+  try {
+    player.play()
+  } catch (error) {
+  } finally {
+    starting = false
+  }
+}
+
+function attach(player) {
+  const mine = () => audio === player
+  player.onPlay(() => { if (mine()) playing = true })
+  player.onPause(() => { if (mine()) playing = false })
+  player.onStop(() => { if (mine()) playing = false })
+  player.onEnded(() => { if (mine()) playing = false })
+  player.onCanplay(() => { if (mine()) play(player) })
+  player.onError(() => {
+    if (!mine()) return
+    audio = null
+    playing = false
+    opening = null
+  })
+}
+
+function open(src) {
+  const player = uni.createInnerAudioContext()
+  attach(player)
+  player.loop = true
+  player.obeyMuteSwitch = false
+  player.autoplay = false
+  player.src = src
+  audio = player
+  play(player)
+}
+
+function armGesture() {
+  if (armed || typeof document === "undefined") return
+  armed = true
+  const kick = () => { if (enabled && !playing) play(audio) }
+  document.addEventListener("click", kick, false)
 }
 
 function isOn() {
@@ -62,23 +105,20 @@ function isOn() {
 function start() {
   if (!enabled) return Promise.resolve()
   if (uni.setInnerAudioOption) uni.setInnerAudioOption({ obeyMuteSwitch: false })
+  armGesture()
   if (audio) {
     play(audio)
-    return opening || Promise.resolve()
+    return Promise.resolve()
   }
   if (opening) return opening
-  opening = source().then((src) => {
-    const player = uni.createInnerAudioContext()
-    player.src = src
-    player.loop = true
-    player.obeyMuteSwitch = false
-    player.autoplay = false
-    audio = player
-    player.onError(() => {
-      if (audio === player) audio = null
-      opening = null
-    })
-    if (enabled) play(player)
+  const src = source()
+  if (typeof src === "string") {
+    open(src)
+    return Promise.resolve()
+  }
+  opening = src.then((value) => {
+    if (!audio) open(value)
+    else if (enabled) play(audio)
   }).catch(() => {
     opening = null
   })
@@ -86,8 +126,13 @@ function start() {
 }
 
 function toggle() {
+  if (enabled && !playing) {
+    start()
+    return true
+  }
   enabled = !enabled
   if (!enabled) {
+    playing = false
     if (audio) audio.pause()
     return false
   }

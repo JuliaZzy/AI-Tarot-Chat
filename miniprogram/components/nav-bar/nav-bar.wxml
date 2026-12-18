@@ -14,7 +14,7 @@
     <view class="end">
       <view wx:if="{{!brand && showBookmark}}" class="icon" hover-class="pressed" bindtap="onBookmark">☆</view>
       <text wx:elif="{{!brand && rightText}}" class="count mono">{{rightText}}</text>
-      <view class="icon speaker {{musicOn ? 'on' : ''}}" hover-class="pressed" catchtap="onMusic">
+      <view class="icon speaker {{musicOn ? 'on' : ''}}" hover-class="pressed" catchtouchstart="keepMusic" catchtap="onMusic">
         <view class="horn">
           <view class="horn-base"></view>
           <view class="horn-cone"></view>

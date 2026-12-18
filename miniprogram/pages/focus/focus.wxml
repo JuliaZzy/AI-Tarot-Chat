@@ -1,9 +1,8 @@
 <view class="page">
   <nav-bar title="默念" show-back="{{true}}" />
   <view class="flow {{motion}}" wx:if="{{!crisis}}">
-    <text class="lead">{{intro}}</text>
-    <view class="grow"></view>
     <view class="mantra">
+      <text class="lead">{{intro}}</text>
       <text class="mark">你的问题</text>
       <view wx:if="{{settling}}" class="breath"></view>
       <block wx:else>
@@ -19,9 +18,8 @@
       </block>
       <text class="count-hint">心里说清楚就好</text>
       <text wx:if="{{shown}}" class="rephrase" hover-class="pressed" bindtap="toggleEdit">{{editing ? '就用这句' : '换个说法'}}</text>
+      <text class="note">{{outro}}</text>
     </view>
-    <view class="grow"></view>
-    <text class="note">{{outro}}</text>
     <button class="btn-primary block ready" hover-class="pressed" disabled="{{settling}}" bindtap="goDraw">我念好了</button>
   </view>
   <view class="flow {{motion}}" wx:else>

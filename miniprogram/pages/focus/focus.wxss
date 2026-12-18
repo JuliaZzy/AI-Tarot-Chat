@@ -16,6 +16,7 @@
 .lead,
 .note {
   display: block;
+  margin: 0;
   color: #c1c8c5;
   font-size: 28rpx;
   line-height: 48rpx;
@@ -23,21 +24,20 @@
   white-space: pre-line;
 }
 
-.lead {
-  margin-top: 24rpx;
-}
-
 .mantra {
-  margin-top: 48rpx;
-  padding: 56rpx 36rpx 48rpx;
+  flex: 1;
+  margin-top: 12rpx;
+  padding: 64rpx 40rpx;
   border-radius: 28rpx;
   border: 1px solid rgba(233, 193, 118, 0.45);
   background: radial-gradient(circle at 50% 0%, rgba(29, 59, 54, 0.9), rgba(16, 22, 21, 0.96) 70%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24rpx;
+  justify-content: center;
+  gap: 48rpx;
   text-align: center;
+  box-sizing: border-box;
 }
 
 .mark {
@@ -83,17 +83,14 @@
   letter-spacing: 2rpx;
 }
 
-.note {
-  margin-top: 36rpx;
-}
-
 .grow {
   flex: 1;
   min-height: 48rpx;
 }
 
 .ready {
-  margin-top: 36rpx;
+  flex: none;
+  margin-top: 28rpx;
 }
 
 @keyframes breath {

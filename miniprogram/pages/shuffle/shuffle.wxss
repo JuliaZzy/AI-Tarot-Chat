@@ -87,17 +87,21 @@
   transition: width 480ms ease, opacity 480ms ease;
 }
 
-.deck.split .deck-shadow,
-.deck.splitB .deck-shadow {
-  width: 460rpx;
+.deck.split .deck-shadow {
+  width: 340rpx;
   opacity: 0.35;
 }
 
 .deck.riffle .deck-shadow,
-.deck.riffleB .deck-shadow,
-.deck.bridge .deck-shadow {
-  width: 200rpx;
-  opacity: 0.55;
+.deck.square .deck-shadow {
+  width: 160rpx;
+  opacity: 0.5;
+}
+
+.deck.cutting .deck-shadow,
+.deck.cutting-sig .deck-shadow {
+  width: 300rpx;
+  opacity: 0.4;
 }
 
 .leaf {
@@ -110,7 +114,7 @@
   border-radius: 6rpx;
   overflow: hidden;
   transform-origin: 50% 100%;
-  transition: transform 460ms cubic-bezier(0.22, 0.75, 0.24, 1);
+  transition: transform 280ms cubic-bezier(0.22, 0.75, 0.24, 1);
   box-shadow: 0 6rpx 12rpx rgba(0, 0, 0, 0.28);
 }
 
@@ -125,106 +129,198 @@
 .i8 { z-index: 9; transform: translate(0rpx, 3rpx) rotate(0deg); }
 .i9 { z-index: 10; transform: translate(0, 0) rotate(0deg); }
 
-/* First riffle: left hand takes the even cards, right hand the odd ones. */
-.deck.split .i0 { transform: translate(-168rpx, 48rpx) rotate(-34deg); }
-.deck.split .i2 { transform: translate(-176rpx, 22rpx) rotate(-29deg); }
-.deck.split .i4 { transform: translate(-184rpx, -2rpx) rotate(-24deg); }
-.deck.split .i6 { transform: translate(-188rpx, -26rpx) rotate(-19deg); }
-.deck.split .i8 { transform: translate(-178rpx, -48rpx) rotate(-15deg); }
-.deck.split .i1 { transform: translate(168rpx, 52rpx) rotate(32deg); }
-.deck.split .i3 { transform: translate(176rpx, 26rpx) rotate(27deg); }
-.deck.split .i5 { transform: translate(184rpx, 2rpx) rotate(22deg); }
-.deck.split .i7 { transform: translate(190rpx, -22rpx) rotate(17deg); }
-.deck.split .i9 { transform: translate(180rpx, -46rpx) rotate(13deg); }
+/* One riffle. Even cards go left, odd cards go right, then they fall back together. */
+.deck.split .i0 { transform: translate(-108rpx, 26rpx) rotate(-11deg); }
+.deck.split .i2 { transform: translate(-116rpx, 10rpx) rotate(-9deg); }
+.deck.split .i4 { transform: translate(-122rpx, -4rpx) rotate(-7deg); }
+.deck.split .i6 { transform: translate(-116rpx, -16rpx) rotate(-5deg); }
+.deck.split .i8 { transform: translate(-106rpx, -26rpx) rotate(-3deg); }
+.deck.split .i1 { transform: translate(108rpx, 28rpx) rotate(11deg); }
+.deck.split .i3 { transform: translate(116rpx, 12rpx) rotate(9deg); }
+.deck.split .i5 { transform: translate(122rpx, -2rpx) rotate(7deg); }
+.deck.split .i7 { transform: translate(116rpx, -14rpx) rotate(5deg); }
+.deck.split .i9 { transform: translate(106rpx, -24rpx) rotate(3deg); }
 
-.deck.riffle .leaf,
-.deck.riffleB .leaf {
-  transition-duration: 340ms;
-  transition-timing-function: cubic-bezier(0.16, 0.84, 0.3, 1.12);
-}
-
-.deck.riffle .i0 { transition-delay: 0ms; transform: translate(-18rpx, 15rpx) rotate(-12deg); }
-.deck.riffle .i1 { transition-delay: 70ms; transform: translate(15rpx, 12rpx) rotate(11deg); }
-.deck.riffle .i2 { transition-delay: 140ms; transform: translate(-12rpx, 9rpx) rotate(-8deg); }
-.deck.riffle .i3 { transition-delay: 210ms; transform: translate(9rpx, 6rpx) rotate(7deg); }
-.deck.riffle .i4 { transition-delay: 280ms; transform: translate(-6rpx, 3rpx) rotate(-5deg); }
-.deck.riffle .i5 { transition-delay: 350ms; transform: translate(6rpx, 0) rotate(4deg); }
-.deck.riffle .i6 { transition-delay: 420ms; transform: translate(-3rpx, -3rpx) rotate(-3deg); }
-.deck.riffle .i7 { transition-delay: 490ms; transform: translate(3rpx, -3rpx) rotate(2deg); }
-.deck.riffle .i8 { transition-delay: 560ms; transform: translate(0, -6rpx) rotate(-1deg); }
-.deck.riffle .i9 { transition-delay: 620ms; transform: translate(0, -6rpx) rotate(1deg); }
-
-/* Second riffle swaps hands, so the weave falls the other way. */
-.deck.splitB .i1 { transform: translate(-164rpx, 44rpx) rotate(-31deg); }
-.deck.splitB .i3 { transform: translate(-174rpx, 16rpx) rotate(-26deg); }
-.deck.splitB .i5 { transform: translate(-182rpx, -8rpx) rotate(-21deg); }
-.deck.splitB .i7 { transform: translate(-186rpx, -32rpx) rotate(-16deg); }
-.deck.splitB .i9 { transform: translate(-174rpx, -52rpx) rotate(-12deg); }
-.deck.splitB .i0 { transform: translate(164rpx, 50rpx) rotate(33deg); }
-.deck.splitB .i2 { transform: translate(174rpx, 24rpx) rotate(28deg); }
-.deck.splitB .i4 { transform: translate(182rpx, 0) rotate(23deg); }
-.deck.splitB .i6 { transform: translate(188rpx, -24rpx) rotate(18deg); }
-.deck.splitB .i8 { transform: translate(176rpx, -46rpx) rotate(14deg); }
-
-.deck.riffleB .i1 { z-index: 1; transition-delay: 0ms; transform: translate(18rpx, 15rpx) rotate(12deg); }
-.deck.riffleB .i0 { z-index: 2; transition-delay: 70ms; transform: translate(-15rpx, 12rpx) rotate(-11deg); }
-.deck.riffleB .i3 { z-index: 3; transition-delay: 140ms; transform: translate(9rpx, 6rpx) rotate(8deg); }
-.deck.riffleB .i2 { z-index: 4; transition-delay: 210ms; transform: translate(-9rpx, 6rpx) rotate(-7deg); }
-.deck.riffleB .i5 { z-index: 5; transition-delay: 280ms; transform: translate(6rpx, 0) rotate(5deg); }
-.deck.riffleB .i4 { z-index: 6; transition-delay: 350ms; transform: translate(-6rpx, 0) rotate(-4deg); }
-.deck.riffleB .i7 { z-index: 7; transition-delay: 420ms; transform: translate(3rpx, -3rpx) rotate(3deg); }
-.deck.riffleB .i6 { z-index: 8; transition-delay: 490ms; transform: translate(-3rpx, -6rpx) rotate(-2deg); }
-.deck.riffleB .i9 { z-index: 9; transition-delay: 560ms; transform: translate(0, -6rpx) rotate(1deg); }
-.deck.riffleB .i8 { z-index: 10; transition-delay: 620ms; transform: translate(0, -6rpx) rotate(-1deg); }
-
-.deck.bridge .leaf {
+.deck.riffle .leaf {
   transition-duration: 240ms;
-  transition-delay: 0ms;
-  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-  transform: translate(0, 3rpx) rotate(0deg);
+  transition-timing-function: cubic-bezier(0.16, 0.84, 0.28, 1);
 }
+
+.deck.riffle .i0 { transition-delay: 0ms; transform: translate(-10rpx, 16rpx) rotate(-4deg); }
+.deck.riffle .i1 { transition-delay: 36ms; transform: translate(10rpx, 14rpx) rotate(4deg); }
+.deck.riffle .i2 { transition-delay: 72ms; transform: translate(-8rpx, 12rpx) rotate(-3deg); }
+.deck.riffle .i3 { transition-delay: 108ms; transform: translate(8rpx, 10rpx) rotate(3deg); }
+.deck.riffle .i4 { transition-delay: 144ms; transform: translate(-6rpx, 8rpx) rotate(-2deg); }
+.deck.riffle .i5 { transition-delay: 180ms; transform: translate(6rpx, 6rpx) rotate(2deg); }
+.deck.riffle .i6 { transition-delay: 216ms; transform: translate(-4rpx, 4rpx) rotate(-1deg); }
+.deck.riffle .i7 { transition-delay: 252ms; transform: translate(3rpx, 2rpx) rotate(1deg); }
+.deck.riffle .i8 { transition-delay: 288ms; transform: translate(-2rpx, 1rpx) rotate(0deg); }
+.deck.riffle .i9 { transition-delay: 324ms; transform: translate(0, -2rpx) rotate(0deg); }
 
 .deck.square .leaf {
-  transition-duration: 340ms;
+  transition-duration: 240ms;
   transition-delay: 0ms;
-  transition-timing-function: cubic-bezier(0.18, 1.25, 0.36, 1);
+  transition-timing-function: cubic-bezier(0.18, 1.15, 0.36, 1);
 }
 
-.deck.cutting .leaf {
+.deck.cutting .leaf,
+.deck.cutting-sig .leaf {
   transition: none;
 }
 
-.deck.cutting .i5 { animation: cut-i5 900ms cubic-bezier(0.33, 0.04, 0.18, 1) both; }
-.deck.cutting .i6 { animation: cut-i6 900ms cubic-bezier(0.33, 0.04, 0.18, 1) both; }
-.deck.cutting .i7 { animation: cut-i7 900ms cubic-bezier(0.33, 0.04, 0.18, 1) both; }
-.deck.cutting .i8 { animation: cut-i8 900ms cubic-bezier(0.33, 0.04, 0.18, 1) both; }
-.deck.cutting .i9 { animation: cut-i9 900ms cubic-bezier(0.33, 0.04, 0.18, 1) both; }
+.deck.cutting .i9 { animation: cut-top-9 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting .i8 { animation: cut-top-8 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting .i7 { animation: cut-top-7 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting .i6 { animation: cut-top-6 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting .i5 { animation: cut-top-5 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting .i4 { animation: cut-cover-4 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z4 1400ms linear both; }
+.deck.cutting .i3 { animation: cut-cover-3 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z3 1400ms linear both; }
+.deck.cutting .i2 { animation: cut-cover-2 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z2 1400ms linear both; }
+.deck.cutting .i1 { animation: cut-cover-1 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z1 1400ms linear both; }
+.deck.cutting .i0 { animation: cut-cover-0 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z0 1400ms linear both; }
 
-@keyframes cut-i5 {
-  0%, 100% { transform: translate(3rpx, 6rpx) rotate(0deg); }
-  30% { transform: translate(12rpx, -78rpx) rotate(-8deg); }
-  64% { transform: translate(170rpx, -16rpx) rotate(7deg); }
+.deck.cutting-sig .i9 { animation: sig-top-9 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting-sig .i8 { animation: sig-top-8 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting-sig .i7 { animation: sig-top-7 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting-sig .i6 { animation: sig-top-6 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting-sig .i5 { animation: sig-top-5 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
+.deck.cutting-sig .i4 { animation: cut-sig-card 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-sig-z 1800ms linear both; }
+.deck.cutting-sig .i3 { animation: cut-sig-cover-3 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, sig-z3 1800ms linear both; }
+.deck.cutting-sig .i2 { animation: cut-sig-cover-2 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, sig-z2 1800ms linear both; }
+.deck.cutting-sig .i1 { animation: cut-sig-cover-1 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, sig-z1 1800ms linear both; }
+.deck.cutting-sig .i0 { animation: cut-sig-cover-0 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, sig-z0 1800ms linear both; }
+
+@keyframes cut-top-9 {
+  0% { transform: translate(0, 0); }
+  24% { transform: translate(120rpx, 0); }
+  42% { transform: translate(0, -70rpx) rotate(-5deg); }
+  58%, 100% { transform: translate(-120rpx, 4rpx) rotate(0deg); }
 }
-@keyframes cut-i6 {
-  0%, 100% { transform: translate(3rpx, 6rpx) rotate(0deg); }
-  30% { transform: translate(12rpx, -81rpx) rotate(-8deg); }
-  64% { transform: translate(169rpx, -19rpx) rotate(7deg); }
+@keyframes cut-top-8 {
+  0% { transform: translate(0, 3rpx); }
+  24% { transform: translate(120rpx, 3rpx); }
+  42% { transform: translate(2rpx, -66rpx) rotate(-5deg); }
+  58%, 100% { transform: translate(-120rpx, 8rpx) rotate(0deg); }
 }
-@keyframes cut-i7 {
-  0%, 100% { transform: translate(0rpx, 3rpx) rotate(0deg); }
-  30% { transform: translate(9rpx, -84rpx) rotate(-8deg); }
-  64% { transform: translate(167rpx, -22rpx) rotate(7deg); }
+@keyframes cut-top-7 {
+  0% { transform: translate(0, 3rpx); }
+  24% { transform: translate(120rpx, 3rpx); }
+  42% { transform: translate(4rpx, -62rpx) rotate(-5deg); }
+  58%, 100% { transform: translate(-120rpx, 12rpx) rotate(0deg); }
 }
-@keyframes cut-i8 {
-  0%, 100% { transform: translate(0rpx, 3rpx) rotate(0deg); }
-  30% { transform: translate(9rpx, -87rpx) rotate(-8deg); }
-  64% { transform: translate(166rpx, -25rpx) rotate(7deg); }
+@keyframes cut-top-6 {
+  0% { transform: translate(3rpx, 6rpx); }
+  24% { transform: translate(122rpx, 6rpx); }
+  42% { transform: translate(6rpx, -58rpx) rotate(-5deg); }
+  58%, 100% { transform: translate(-122rpx, 16rpx) rotate(0deg); }
 }
-@keyframes cut-i9 {
-  0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  30% { transform: translate(2rpx, -90rpx) rotate(-8deg); }
-  64% { transform: translate(165rpx, -28rpx) rotate(7deg); }
+@keyframes cut-top-5 {
+  0% { transform: translate(3rpx, 6rpx); }
+  24% { transform: translate(122rpx, 6rpx); }
+  42% { transform: translate(8rpx, -54rpx) rotate(-5deg); }
+  58%, 100% { transform: translate(-122rpx, 20rpx) rotate(0deg); }
 }
+@keyframes cut-cover-4 {
+  0% { transform: translate(3rpx, 9rpx); }
+  24%, 58% { transform: translate(122rpx, 9rpx); }
+  78% { transform: translate(0, -36rpx) rotate(-3deg); }
+  100% { transform: translate(-124rpx, -16rpx) rotate(0deg); }
+}
+@keyframes cut-cover-3 {
+  0% { transform: translate(3rpx, 12rpx); }
+  24%, 58% { transform: translate(122rpx, 12rpx); }
+  78% { transform: translate(4rpx, -30rpx) rotate(-2deg); }
+  100% { transform: translate(-124rpx, -12rpx) rotate(0deg); }
+}
+@keyframes cut-cover-2 {
+  0% { transform: translate(6rpx, 12rpx); }
+  24%, 58% { transform: translate(124rpx, 12rpx); }
+  78% { transform: translate(8rpx, -24rpx) rotate(-1deg); }
+  100% { transform: translate(-124rpx, -8rpx) rotate(0deg); }
+}
+@keyframes cut-cover-1 {
+  0% { transform: translate(6rpx, 15rpx); }
+  24%, 58% { transform: translate(126rpx, 15rpx); }
+  78% { transform: translate(10rpx, -18rpx) rotate(0deg); }
+  100% { transform: translate(-122rpx, -4rpx) rotate(0deg); }
+}
+@keyframes cut-cover-0 {
+  0% { transform: translate(6rpx, 18rpx); }
+  24%, 58% { transform: translate(126rpx, 18rpx); }
+  78% { transform: translate(12rpx, -12rpx) rotate(0deg); }
+  100% { transform: translate(-122rpx, 0) rotate(0deg); }
+}
+@keyframes cut-z4 { 0%, 70% { z-index: 5; } 71%, 100% { z-index: 15; } }
+@keyframes cut-z3 { 0%, 70% { z-index: 4; } 71%, 100% { z-index: 14; } }
+@keyframes cut-z2 { 0%, 70% { z-index: 3; } 71%, 100% { z-index: 13; } }
+@keyframes cut-z1 { 0%, 70% { z-index: 2; } 71%, 100% { z-index: 12; } }
+@keyframes cut-z0 { 0%, 70% { z-index: 1; } 71%, 100% { z-index: 11; } }
+
+@keyframes sig-top-9 {
+  0% { transform: translate(0, 0); }
+  20% { transform: translate(120rpx, 0); }
+  34% { transform: translate(0, -70rpx) rotate(-5deg); }
+  46%, 100% { transform: translate(-120rpx, 4rpx) rotate(0deg); }
+}
+@keyframes sig-top-8 {
+  0% { transform: translate(0, 3rpx); }
+  20% { transform: translate(120rpx, 3rpx); }
+  34% { transform: translate(2rpx, -66rpx) rotate(-5deg); }
+  46%, 100% { transform: translate(-120rpx, 8rpx) rotate(0deg); }
+}
+@keyframes sig-top-7 {
+  0% { transform: translate(0, 3rpx); }
+  20% { transform: translate(120rpx, 3rpx); }
+  34% { transform: translate(4rpx, -62rpx) rotate(-5deg); }
+  46%, 100% { transform: translate(-120rpx, 12rpx) rotate(0deg); }
+}
+@keyframes sig-top-6 {
+  0% { transform: translate(3rpx, 6rpx); }
+  20% { transform: translate(122rpx, 6rpx); }
+  34% { transform: translate(6rpx, -58rpx) rotate(-5deg); }
+  46%, 100% { transform: translate(-122rpx, 16rpx) rotate(0deg); }
+}
+@keyframes sig-top-5 {
+  0% { transform: translate(3rpx, 6rpx); }
+  20% { transform: translate(122rpx, 6rpx); }
+  34% { transform: translate(8rpx, -54rpx) rotate(-5deg); }
+  46%, 100% { transform: translate(-122rpx, 20rpx) rotate(0deg); }
+}
+@keyframes cut-sig-card {
+  0% { transform: translate(3rpx, 9rpx); }
+  20%, 46% { transform: translate(122rpx, 9rpx); }
+  58% { transform: translate(168rpx, -30rpx) rotate(-8deg); }
+  70%, 100% { transform: translate(214rpx, -18rpx) rotate(-4deg); }
+}
+@keyframes cut-sig-z { 0%, 48% { z-index: 5; } 49%, 100% { z-index: 20; } }
+@keyframes cut-sig-cover-3 {
+  0% { transform: translate(3rpx, 12rpx); }
+  20%, 68% { transform: translate(122rpx, 12rpx); }
+  84% { transform: translate(0, -32rpx) rotate(-2deg); }
+  100% { transform: translate(-124rpx, -12rpx) rotate(0deg); }
+}
+@keyframes cut-sig-cover-2 {
+  0% { transform: translate(6rpx, 12rpx); }
+  20%, 68% { transform: translate(124rpx, 12rpx); }
+  84% { transform: translate(6rpx, -26rpx) rotate(-1deg); }
+  100% { transform: translate(-124rpx, -8rpx) rotate(0deg); }
+}
+@keyframes cut-sig-cover-1 {
+  0% { transform: translate(6rpx, 15rpx); }
+  20%, 68% { transform: translate(126rpx, 15rpx); }
+  84% { transform: translate(10rpx, -20rpx) rotate(0deg); }
+  100% { transform: translate(-122rpx, -4rpx) rotate(0deg); }
+}
+@keyframes cut-sig-cover-0 {
+  0% { transform: translate(6rpx, 18rpx); }
+  20%, 68% { transform: translate(126rpx, 18rpx); }
+  84% { transform: translate(14rpx, -14rpx) rotate(0deg); }
+  100% { transform: translate(-122rpx, 0) rotate(0deg); }
+}
+@keyframes sig-z3 { 0%, 76% { z-index: 4; } 77%, 100% { z-index: 14; } }
+@keyframes sig-z2 { 0%, 76% { z-index: 3; } 77%, 100% { z-index: 13; } }
+@keyframes sig-z1 { 0%, 76% { z-index: 2; } 77%, 100% { z-index: 12; } }
+@keyframes sig-z0 { 0%, 76% { z-index: 1; } 77%, 100% { z-index: 11; } }
 
 .pair {
   display: flex;
@@ -248,11 +344,8 @@
 @media (prefers-reduced-motion: reduce) {
   .leaf,
   .deck-shadow,
-  .deck.cutting .i5,
-  .deck.cutting .i6,
-  .deck.cutting .i7,
-  .deck.cutting .i8,
-  .deck.cutting .i9 {
+  .deck.cutting .leaf,
+  .deck.cutting-sig .leaf {
     animation: none !important;
     transition: none !important;
   }

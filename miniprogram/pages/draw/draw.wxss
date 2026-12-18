@@ -10,26 +10,29 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   width: 100%;
   position: relative;
 }
 
 .table-bed {
   position: relative;
-  margin: 20rpx -40rpx 8rpx;
+  margin: -36rpx -168rpx 0;
+  transition: opacity 680ms ease;
+}
+
+.table-bed.fade {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.flow.revealing .mode {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .table-bed table-stage {
   pointer-events: none;
-}
-
-.table-bed .deck-window {
-  position: absolute;
-  left: 40rpx;
-  right: 40rpx;
-  top: 16%;
-  z-index: 1;
 }
 
 .mode,
@@ -120,7 +123,7 @@
 
 .mode {
   position: relative;
-  margin-top: 24rpx;
+  margin-top: 4rpx;
   display: flex;
   gap: 8rpx;
   padding: 8rpx;
@@ -183,6 +186,51 @@
 
 .deck-window {
   overflow: hidden;
+  margin-top: 16rpx;
+}
+
+.flow.revealing .deck-window,
+.flow.revealing .deck-track,
+.flow.revealing .deck-pane {
+  overflow: visible;
+}
+
+.online-drawn.gather,
+.online-drawn.gather.move {
+  position: relative;
+  z-index: 6;
+  transform: none !important;
+}
+
+.online-drawn.gather .slot-face {
+  width: 100%;
+  transition: width 1100ms cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+
+.interpret-pill {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  width: max-content;
+  max-width: 86%;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 22rpx 56rpx;
+  border-radius: 999rpx;
+  background: #e9c176;
+  color: #412d00;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 44rpx;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 520ms ease;
+}
+
+.interpret-pill.show {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .deck-track {
@@ -250,7 +298,7 @@
 }
 
 .spread {
-  margin-top: 32rpx;
+  margin-top: 8rpx;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -266,7 +314,7 @@
 }
 
 .slot-face {
-  width: 100%;
+  width: 50%;
   perspective: 1200px;
 }
 
@@ -408,6 +456,11 @@
   text-align: center;
 }
 
+.empty-label {
+  font-size: 18rpx;
+  line-height: 24rpx;
+}
+
 .slot-pos {
   color: #e9c176;
 }
@@ -426,6 +479,8 @@
 }
 
 .panel {
+  position: relative;
+  z-index: 32;
   margin-top: 32rpx;
   background: #1c2120;
   border: 1px solid rgba(65, 72, 70, 0.85);
@@ -622,10 +677,46 @@
   z-index: 2;
 }
 
+.scatter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  pointer-events: auto;
+}
+
+.table-card {
+  position: absolute;
+  width: 7%;
+  pointer-events: auto;
+}
+
+.table-card.taken {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.table-card-spin {
+  width: 100%;
+  transform-origin: center center;
+  filter: drop-shadow(0 8rpx 10rpx rgba(0, 0, 0, 0.45));
+}
+
+.table-card.lift .table-card-spin {
+  animation: card-glow 480ms ease-in-out infinite alternate;
+}
+
+@keyframes card-glow {
+  from { filter: drop-shadow(0 8rpx 10rpx rgba(0, 0, 0, 0.45)) brightness(1); }
+  to { filter: drop-shadow(0 12rpx 16rpx rgba(233, 193, 118, 0.55)) brightness(1.28); }
+}
+
 .flyer {
   position: fixed;
   z-index: 45;
   pointer-events: none;
+  transform-origin: center center;
 }
 
 .flyer.move {
@@ -633,7 +724,8 @@
     left 860ms cubic-bezier(0.4, 0, 0.15, 1),
     top 860ms cubic-bezier(0.4, 0, 0.15, 1),
     width 860ms cubic-bezier(0.4, 0, 0.15, 1),
-    height 860ms cubic-bezier(0.4, 0, 0.15, 1);
+    height 860ms cubic-bezier(0.4, 0, 0.15, 1),
+    transform 860ms cubic-bezier(0.4, 0, 0.15, 1);
 }
 
 .sheet-mask {
@@ -880,6 +972,7 @@
   .sheet-dim,
   .flip.landing,
   .flyer.move,
+  .table-card-spin,
   .ribbon-card,
   .deck-track,
   .mode,

@@ -41,21 +41,53 @@ function readingCards(slots, significator) {
   ]
 }
 
-function parseNumbers(raw) {
-  const parts = String(raw || "")
-    .trim()
-    .split(/[\s,，、]+/)
-    .filter(Boolean)
-  if (!parts.length) return { error: "请输入 1 到 78 的数字" }
-  const numbers = []
-  for (const part of parts) {
-    if (!/^\d+$/.test(part)) return { error: "请输入 1 到 78 的数字，多个用空格或逗号分开" }
-    const number = Number(part)
-    if (number < 1 || number > 78) return { error: "请输入 1 到 78 的数字" }
-    numbers.push(number)
+function hashSeed(text) {
+  let hash = 2166136261
+  const value = String(text || "deck")
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
   }
-  if (new Set(numbers).size !== numbers.length) return { error: "数字不能重复" }
-  return { numbers }
+  return hash >>> 0
+}
+
+function mulberry32(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value))
+}
+
+function scatterCards(taken, seed) {
+  const rand = mulberry32(hashSeed(seed))
+  const cols = 13
+  const rows = 6
+  const cardWidth = 7
+  const cardHeight = 16
+  const cards = []
+  for (let i = 0; i < 78; i++) {
+    const col = i % cols
+    const row = Math.floor(i / cols)
+    const left = col * ((100 - cardWidth) / (cols - 1)) + (rand() - 0.5) * 1.1
+    const top = row * ((100 - cardHeight) / (rows - 1)) + (rand() - 0.5) * 0.8
+    cards.push({
+      n: i + 1,
+      taken: taken.has(i + 1),
+      left: Math.round(clamp(left, 0, 100 - cardWidth) * 10) / 10,
+      top: Math.round(clamp(top, 0, 100 - cardHeight) * 10) / 10,
+      rotate: Math.round((rand() - 0.5) * 16 * 10) / 10,
+      z: row * 20 + Math.floor(rand() * 9),
+      lift: false,
+    })
+  }
+  return cards
 }
 
 Page({
@@ -114,9 +146,15 @@ Page({
     grid: [],
     dropdown: false,
     confirmText: "请选择一张牌",
-    ribbon: [],
-    ribbonInto: "",
+    tableCards: [],
     flyer: null,
+    revealing: false,
+    gather: false,
+    gatherMove: false,
+    gatherStyle: "",
+    pillStyle: "",
+    pillOn: false,
+    scrollPad: 0,
   },
   onLoad() {
     this.bootstrap()
@@ -191,7 +229,7 @@ Page({
     const spread = (spreads || []).find((item) => item.id === ritual.spreadId)
     if (!spread) return false
     const meta = this.spreadMeta(spread, ritual.recommendations || [])
-    this.setData({ spreads, ready: true, motion: "page-enter", loadError: "", ribbon: this.makeRibbon(ritual), ...meta })
+    this.setData({ spreads, ready: true, motion: "page-enter", loadError: "", tableCards: this.makeTable(ritual), ...meta })
     this.commitSlots(this.makeSlots(spread))
     return true
   },
@@ -205,14 +243,10 @@ Page({
       tag: (spread.tags && spread.tags[0]) || "",
     }
   },
-  makeRibbon(ritual) {
+  makeTable(ritual) {
     const taken = new Set()
     if (ritual && ritual.significator) taken.add(1)
-    return Array.from({ length: 78 }, (_, index) => ({
-      n: index + 1,
-      taken: taken.has(index + 1),
-      lift: false,
-    }))
+    return scatterCards(taken, (ritual && (ritual.drawId || ritual.question)) || "deck")
   },
   makeSlots(spread) {
     return (spread.positions || []).map((position, index) => ({
@@ -334,8 +368,7 @@ Page({
       drawId: mode === "online" ? ritual.drawId || "" : "",
       drawToken: mode === "online" ? ritual.drawToken || "" : "",
       sessionId: ritual.sessionId || this.data.sessionId,
-      ribbon: this.makeRibbon(mode === "online" ? ritual : null),
-      ribbonInto: "",
+      tableCards: this.makeTable(mode === "online" ? ritual : null),
       flyer: null,
     })
     this.commitSlots(this.makeSlots(this.data.spread))
@@ -343,21 +376,25 @@ Page({
       getApp().globalData.ritual = { ...ritual, mode: "offline" }
     }
   },
-  onNumber(e) {
-    this.setData({ number: e.detail.value })
+  onTableCard(e) {
+    const number = Number(e.currentTarget.dataset.n)
+    if (!number) return
+    this.pickCard(number)
   },
-  async drawNumber() {
+  async pickCard(number) {
     if (this.data.busy || this.data.mode !== "online" || this.data.complete || this.data.sealed) return
     if (!this.data.shuffled) return api.fail("请先完成洗牌和切牌")
-    const parsed = parseNumbers(this.data.number)
-    if (parsed.error) return api.fail(parsed.error)
-    if (parsed.numbers.length !== 1) return api.fail("一次只填这一张")
+    const card = (this.data.tableCards || []).find((item) => item.n === number)
+    if (!card || card.taken) return
     const known = new Set(this.data.confirmedNumbers || [])
-    if (known.has(parsed.numbers[0])) return api.fail("这个数字已经抽过")
-    this.setData({ busy: true })
+    if (known.has(number)) return api.fail("这张牌已经抽过")
+    this.setData({
+      busy: true,
+      tableCards: this.data.tableCards.map((item) => (item.n === number ? { ...item, lift: true } : item)),
+    })
     try {
       const data = await api.post(`/draws/${this.data.drawId}/pick`, {
-        numbers: parsed.numbers,
+        numbers: [number],
         token: this.data.drawToken,
       })
       const ritual = getApp().globalData.ritual || {}
@@ -371,21 +408,21 @@ Page({
       const numbers = data.numbers || []
       const count = data.picked_count || numbers.length
       const cards = data.cards || []
-      const number = parsed.numbers[0]
-      this.dismissNumber(() => {
-        this.flyInto(number, () => {
-          if (picked) {
-            this.revealAll(cards)
-            this.setData({ confirmedNumbers: [], busy: false })
-            return
-          }
-          this.holdBacks(count)
-          this.setData({ confirmedNumbers: numbers, busy: false })
-        })
+      this.flyInto(number, () => {
+        if (picked) {
+          this.revealAll(cards)
+          this.setData({ confirmedNumbers: [], busy: false })
+          return
+        }
+        this.holdBacks(count)
+        this.setData({ confirmedNumbers: numbers, busy: false })
       })
     } catch (error) {
       api.fail(error.message)
-      this.setData({ busy: false })
+      this.setData({
+        busy: false,
+        tableCards: (this.data.tableCards || []).map((item) => (item.n === number ? { ...item, lift: false } : item)),
+      })
     }
   },
   holdBacks(count) {
@@ -408,21 +445,17 @@ Page({
       done()
       return
     }
-    this.setData({ ribbonInto: `ribbon-${number}` })
-    this.later(520, () => {
-      const ribbon = this.data.ribbon.map((item) => (item.n === number ? { ...item, lift: true } : item))
-      this.setData({ ribbon })
-      this.later(320, () => this.measureAndFly(number, slotIndex, done))
-    })
+    this.measureAndFly(number, slotIndex, done)
   },
   measureAndFly(number, slotIndex, done) {
+    const source = (this.data.tableCards || []).find((item) => item.n === number)
     const finish = () => {
       this.markTaken(number)
       this.setData({ flyer: null })
       done()
     }
     const query = wx.createSelectorQuery().in(this)
-    query.select(`#ribbon-${number}`).boundingClientRect()
+    query.select(`#table-card-${number}`).boundingClientRect()
     query.select(`#online-slot-${slotIndex}`).boundingClientRect()
     query.exec((rects) => {
       const src = rects && rects[0]
@@ -431,16 +464,33 @@ Page({
         finish()
         return
       }
-      const ribbon = this.data.ribbon.map((item) =>
+      const rotate = source ? source.rotate : 0
+      const tableCards = (this.data.tableCards || []).map((item) =>
         item.n === number ? { ...item, taken: true, lift: false } : item
       )
       this.setData({
-        ribbon,
-        flyer: { on: true, move: false, left: src.left, top: src.top, width: src.width, height: src.height },
+        tableCards,
+        flyer: {
+          on: true,
+          move: false,
+          left: src.left,
+          top: src.top,
+          width: src.width,
+          height: src.height,
+          rotate,
+        },
       })
       this.later(48, () => {
         this.setData({
-          flyer: { on: true, move: true, left: dst.left, top: dst.top, width: dst.width, height: dst.height },
+          flyer: {
+            on: true,
+            move: true,
+            left: dst.left,
+            top: dst.top,
+            width: dst.width,
+            height: dst.height,
+            rotate: 0,
+          },
         })
       })
       this.later(900, () => {
@@ -450,10 +500,10 @@ Page({
     })
   },
   markTaken(number) {
-    const ribbon = this.data.ribbon.map((item) =>
+    const tableCards = (this.data.tableCards || []).map((item) =>
       item.n === number ? { ...item, taken: true, lift: false } : item
     )
-    this.setData({ ribbon })
+    this.setData({ tableCards })
   },
   revealAll(cards) {
     const slots = this.data.slots.map((slot, index) => {
@@ -476,32 +526,53 @@ Page({
       }
     })
     this.commitSlots(slots, { number: "", numberOpen: false, holdComplete: true })
-    this.playFlipAll()
+    this.gatherThenFlip()
+  },
+  gatherThenFlip() {
+    this.setData({ revealing: true, sealed: true })
+    this.later(640, () => this.pinDrawn())
+  },
+  windowSize() {
+    const info = wx.getSystemInfoSync()
+    return { width: info.windowWidth, height: info.windowHeight }
+  },
+  pinDrawn() {
+    const rpx = this.windowSize().width / 750
+    this.setData({
+      gather: true,
+      gatherMove: true,
+      pillOn: false,
+      scrollPad: 0,
+      pillStyle: `margin-top:${Math.round(48 * rpx)}px;`,
+      gatherStyle: "transform:none;",
+    })
+    this.later(1100, () => this.playFlipAll())
   },
   playFlipAll() {
     const token = (this._flipAllToken || 0) + 1
     this._flipAllToken = token
     const alive = () => this._flipAllToken === token
-    this.later(160, () => {
+    const slots = this.data.slots.map((slot) => (slot.card ? { ...slot, flipped: true, turning: true } : slot))
+    const extra = { slots }
+    if (this.data.significator) {
+      extra.sigFlipped = true
+      extra.sigTurning = true
+    }
+    this.setData(extra)
+    this.later(1120, () => {
       if (!alive()) return
-      const slots = this.data.slots.map((slot) => (slot.card ? { ...slot, flipped: true, turning: true } : slot))
-      const extra = { slots, sealed: true }
-      if (this.data.significator) {
-        extra.sigFlipped = true
-        extra.sigTurning = true
-      }
-      this.setData(extra)
-    })
-    this.later(1320, () => {
-      if (!alive()) return
-      const slots = this.data.slots.map((slot) =>
+      const named = this.data.slots.map((slot) =>
         slot.card ? { ...slot, flipped: true, named: true, turning: false } : slot
       )
       this.setData({
-        slots,
+        slots: named,
         complete: true,
         sigTurning: false,
         sigNamed: !!this.data.significator,
+      })
+      this.later(160, () => {
+        if (!alive()) return
+        this.setData({ pillOn: true })
       })
     })
   },
@@ -527,20 +598,7 @@ Page({
       return
     }
     if (slot.card) return
-    if (slot.state !== "next") {
-      api.fail("先抽亮着的这一张")
-      return
-    }
-    if (!this.data.shuffled) {
-      api.fail("请先完成洗牌和切牌")
-      return
-    }
-    this.setData({
-      numberOpen: true,
-      numberClosing: false,
-      number: "",
-      numberSlot: { index: slot.index, name: slot.name },
-    })
+    api.fail("请在桌面上抽牌")
   },
   closeNumber() {
     if (this.data.busy || this.data.numberClosing) return

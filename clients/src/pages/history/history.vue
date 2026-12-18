@@ -1,6 +1,7 @@
 <!-- Generated from miniprogram/pages/history/history; edit the source and run npm run sync. -->
 <template>
 <view class="page">
+  <view class="tab-stage" :style="(tabShift)">
   <nav-bar title="旧录" />
   <view v-if="loading" class="empty">
     <ritual-wait label="正在翻开旧录" />
@@ -11,6 +12,7 @@
       <text class="question">“{{item.question}}”</text>
       <text class="brief">{{item.when}} · {{item.spread_name}} · {{item.brief}}</text>
     </view>
+  </view>
   </view>
   <tab-bar current="archive" />
   <ritual-wait v-if="waitLabel" cover :label="(waitLabel)" />
@@ -26,6 +28,7 @@ import C2 from '../../components/ritual-wait/ritual-wait.vue'
 import C3 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
 import deck from "../../utils/deck"
+import tabSlide from "../../utils/tab-slide"
 
 function formatTime(iso) {
   const date = new Date(iso)
@@ -104,11 +107,18 @@ function readingView(detail) {
   }
 }
 
+const pageData = {
+  draws: [],
+  loading: true,
+  waitLabel: "",
+  tabShift: "",
+}
+tabSlide.watch(pageData)
+
 const definition = definePage({
-  data: {
-    draws: [],
-    loading: true,
-    waitLabel: "",
+  data: pageData,
+  onLoad() {
+    tabSlide.prepare(this)
   },
   onShow() {
     this.load(false)
@@ -178,6 +188,10 @@ export default definition
 </script>
 <style scoped>
 .page {
+  min-height: 100vh;
+}
+
+.tab-stage {
   min-height: 100vh;
   padding: 12rpx 40rpx calc(140rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;

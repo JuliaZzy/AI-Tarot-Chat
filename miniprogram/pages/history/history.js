@@ -1,5 +1,6 @@
 const api = require("../../utils/api")
 const deck = require("../../utils/deck")
+const tabSlide = require("../../utils/tab-slide")
 
 function formatTime(iso) {
   const date = new Date(iso)
@@ -78,11 +79,18 @@ function readingView(detail) {
   }
 }
 
+const pageData = {
+  draws: [],
+  loading: true,
+  waitLabel: "",
+  tabShift: "",
+}
+tabSlide.watch(pageData)
+
 Page({
-  data: {
-    draws: [],
-    loading: true,
-    waitLabel: "",
+  data: pageData,
+  onLoad() {
+    tabSlide.prepare(this)
   },
   onShow() {
     this.load(false)

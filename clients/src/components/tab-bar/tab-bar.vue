@@ -11,6 +11,8 @@
 <script>
 import { defineComponent } from '../../platform/legacy'
 
+import tabSlide from "../../utils/tab-slide"
+
 const TABS = [
   { key: "ask", label: "问卜", mark: "✦", url: "/pages/home/home" },
   { key: "archive", label: "旧录", mark: "✧", url: "/pages/history/history" },
@@ -29,7 +31,7 @@ const definition = defineComponent({
       const key = e.currentTarget.dataset.key
       const url = e.currentTarget.dataset.url
       if (!url || key === this.data.current) return
-      uni.reLaunch({ url })
+      tabSlide.open(this.data.current, key, url)
     },
   },
 })

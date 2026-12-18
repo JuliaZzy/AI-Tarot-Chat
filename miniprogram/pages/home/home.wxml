@@ -1,4 +1,5 @@
-<view class="page" bindtouchstart="primeMusic">
+<view class="page" bindtouchstart="primeMusic" bindtap="primeMusic">
+  <view class="tab-stage" style="{{tabShift}}">
   <nav-bar brand="{{true}}" />
   <view class="flow {{motion}}">
   <view class="flow-before"></view>
@@ -52,6 +53,7 @@
   <view class="footer">支持线上随机抽牌 · 线下实体牌面录入</view>
   <view class="flow-after"></view>
   </view>
+  </view>
   <tab-bar current="ask" />
 
   <view class="mask {{modalClosing ? 'closing' : ''}}" wx:if="{{modal || modalClosing}}" bindtap="closeModal">
@@ -60,7 +62,7 @@
         <view class="dialog-copy">
           <text class="kicker mono">{{step === 'clarify' ? 'STEP 02 · 补充说明' : 'STEP 01 · 问卜启示'}}</text>
           <text class="dialog-title serif">{{step === 'clarify' ? '再告诉我一点' : step === 'crisis' ? '先停在这里' : '输入你想了解的内容'}}</text>
-          <text class="dialog-desc">{{step === 'clarify' ? clarifyQuestion : step === 'crisis' ? crisisMessage : '描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境'}}</text>
+          <text wx:if="{{step !== 'ask'}}" class="dialog-desc">{{step === 'clarify' ? clarifyQuestion : crisisMessage}}</text>
         </view>
         <view class="close" hover-class="pressed" bindtap="closeModal">×</view>
       </view>
@@ -72,8 +74,8 @@
             class="area"
             maxlength="1000"
             value="{{question}}"
-            placeholder=""
-            placeholder-class="ph"
+            placeholder="描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境"
+            placeholder-class="ask-ph"
             bindinput="onQuestion"
           />
         </view>

@@ -44,7 +44,11 @@
               </view>
               <text class="fold-mark">›</text>
             </view>
-            <rich-text wx:if="{{item.open}}" class="rich" nodes="{{cardNodes[index]}}" />
+            <view class="fold-body">
+              <view class="fold-inner">
+                <rich-text class="rich" nodes="{{cardNodes[index]}}" />
+              </view>
+            </view>
           </view>
         </block>
       </block>
@@ -53,7 +57,11 @@
           <text class="article-title serif">逐张解读</text>
           <text class="fold-mark">›</text>
         </view>
-        <rich-text wx:if="{{cardSectionOpen}}" class="rich" nodes="{{cardSectionNodes}}" />
+        <view class="fold-body">
+          <view class="fold-inner">
+            <rich-text class="rich" nodes="{{cardSectionNodes}}" />
+          </view>
+        </view>
       </view>
     </view>
   </block>

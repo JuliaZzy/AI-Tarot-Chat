@@ -1,6 +1,7 @@
 const api = require("../../utils/api")
 const cache = require("../../utils/cache")
 const deck = require("../../utils/deck")
+const tabSlide = require("../../utils/tab-slide")
 
 function formatTime(iso) {
   const date = new Date(iso)
@@ -9,13 +10,20 @@ function formatTime(iso) {
   return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`
 }
 
+const pageData = {
+  loading: true,
+  facts: [],
+  episodes: [],
+  decks: [],
+  deckId: deck.current(),
+  tabShift: "",
+}
+tabSlide.watch(pageData)
+
 Page({
-  data: {
-    loading: true,
-    facts: [],
-    episodes: [],
-    decks: [],
-    deckId: deck.current(),
+  data: pageData,
+  onLoad() {
+    tabSlide.prepare(this)
   },
   onShow() {
     this.setData({ deckId: deck.current() })
