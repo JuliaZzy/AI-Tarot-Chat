@@ -57,6 +57,27 @@
       }
     },
     {
+      "path": "pages/decks/decks",
+      "style": {
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": false
+      }
+    },
+    {
+      "path": "pages/facts/facts",
+      "style": {
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": false
+      }
+    },
+    {
+      "path": "pages/episodes/episodes",
+      "style": {
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": false
+      }
+    },
+    {
       "path": "pages/deck/deck",
       "style": {
         "navigationStyle": "custom",

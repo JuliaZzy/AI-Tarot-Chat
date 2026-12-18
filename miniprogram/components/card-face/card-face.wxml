@@ -1,5 +1,5 @@
 <view class="face {{selected ? 'selected' : ''}} {{quiet ? 'quiet' : ''}} {{bare ? 'bare' : ''}}">
-  <view class="inner {{reversed ? 'reversed' : ''}}">
+  <view class="inner {{reversed ? 'reversed' : ''}}" style="{{localSrc && !failed ? edgeStyle : ''}}">
     <image wx:if="{{localSrc && !failed}}" class="img" src="{{localSrc}}" mode="aspectFit" binderror="onError" />
     <view wx:else class="fallback">
       <text class="kicker">{{kicker}}</text>

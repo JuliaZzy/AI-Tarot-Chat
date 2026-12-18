@@ -1,8 +1,9 @@
 <!-- Generated from miniprogram/pages/history/history; edit the source and run npm run sync. -->
 <template>
 <view class="page">
-  <view class="tab-stage" :style="(tabShift)">
   <nav-bar title="旧录" />
+  <view class="tab-stage" :style="(tabShift)">
+  <view class="stage-main">
   <view v-if="loading" class="empty">
     <ritual-wait label="正在翻开旧录" />
   </view>
@@ -12,6 +13,7 @@
       <text class="question">“{{item.question}}”</text>
       <text class="brief">{{item.when}} · {{item.spread_name}} · {{item.brief}}</text>
     </view>
+  </view>
   </view>
   </view>
   <tab-bar current="archive" />
@@ -26,6 +28,7 @@ import C0 from '../../components/nav-bar/nav-bar.vue'
 import C1 from '../../components/tab-bar/tab-bar.vue'
 import C2 from '../../components/ritual-wait/ritual-wait.vue'
 import C3 from '../../components/veil/veil.vue'
+import navigation from "../../utils/navigation"
 import api from "../../utils/api"
 import deck from "../../utils/deck"
 import tabSlide from "../../utils/tab-slide"
@@ -165,7 +168,7 @@ const definition = definePage({
     const saved = readJson(ownerKey(`detail:${id}`))
     if (saved && saved.view && list && saved.revision === list.revision) {
       getApp().globalData.readingView = saved.view
-      uni.navigateTo({ url: "/pages/reading/reading" })
+      navigation.open({ url: "/pages/reading/reading" })
       return
     }
     this.setData({ waitLabel: "打开记录" })
@@ -174,7 +177,7 @@ const definition = definePage({
       const view = readingView(detail)
       if (list && list.revision) remember(ownerKey(`detail:${id}`), { revision: list.revision, view })
       getApp().globalData.readingView = view
-      uni.navigateTo({ url: "/pages/reading/reading" })
+      navigation.open({ url: "/pages/reading/reading" })
     } catch (error) {
       api.fail(error.message)
     } finally {
@@ -189,11 +192,25 @@ export default definition
 <style scoped>
 .page {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 .tab-stage {
-  min-height: 100vh;
-  padding: 12rpx 40rpx calc(140rpx + env(safe-area-inset-bottom));
+  position: relative;
+  z-index: 0;
+  flex: 1 0 auto;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 calc(156rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  background: #0f1413;
+}
+
+.stage-main {
+  padding: 12rpx 40rpx 0;
   box-sizing: border-box;
 }
 

@@ -259,6 +259,27 @@ async def test_reading_stream_and_recommend(client, runtime):
     assert resumed.json()["focus"] == "帮我看看；我想看我们的关系"
 
 
+@pytest.mark.parametrize("length", [20, 21, 25, 26])
+async def test_focus_compresses_only_questions_over_25_characters(client, monkeypatch, length):
+    import app.api.spreads as spreads_api
+
+    question = "未来三个月我应该如何调整工作方向才能获得更好的发展机会"[:length]
+    assert len(question) == length
+    summary = "我该如何调整工作方向并获得更好发展"
+    calls = []
+
+    async def summarize(state, config):
+        calls.append(state["question"])
+        return {"intent": {"short_question": summary}}
+
+    monkeypatch.setattr(spreads_api, "understand_intent", summarize)
+    response = await client.post("/spreads/focus", json={"question": question})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"status": "ok", "focus": summary if length > 25 else question}
+    assert calls == ([question] if length > 25 else [])
+    assert 15 <= len(summary) <= 20
+
+
 async def test_cut_takes_the_top_card_as_significator():
     from app.domain.cards import CARDS
     from app.domain.deck_token import seal, unseal

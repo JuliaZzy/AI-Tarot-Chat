@@ -657,7 +657,7 @@ result = await recommend_graph.ainvoke(Command(resume=answer), config)
 ## 9. Prompt 设计
 
 ### 9.1 管理方式 ✅
-- 文件放在 `app/llm/prompts/`，如 `summary.md`，每个文件只保留当前正文。版本打在整套组合上（`PROMPT_VERSION`，现为 `reading_v3`），随每条 `readings` 记录。旧正文留在 git 历史里。
+- 文件放在 `app/llm/prompts/`，如 `summary.md`，每个文件只保留当前正文。版本打在整套组合上（`PROMPT_VERSION`，现为 `reading_v4`），随每条 `readings` 记录。旧正文留在 git 历史里。
 - 模板变量用显式占位，不在代码里拼长字符串。
 
 ### 9.2 Reading 的 messages 结构 ✅

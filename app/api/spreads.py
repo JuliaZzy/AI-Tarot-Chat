@@ -101,7 +101,7 @@ async def shorten_focus(body: RecommendIn, user: User = Depends(limited_user)):
     checked = await safety_check({"question": question}, config)
     if checked.get("risk") == "crisis":
         return {"status": "crisis", "focus": "", "message": CRISIS_TEMPLATE}
-    if len(question) <= 20:
+    if len(question) <= 25:
         return {"status": "ok", "focus": question}
     result = await understand_intent({"question": question, "clarifications": []}, config)
     return {

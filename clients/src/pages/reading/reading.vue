@@ -68,34 +68,35 @@
     </view>
   </template>
 
-  <view v-if="followups.length" class="articles">
-    <view v-for="(item, index) in followups" :key="item.id" class="article rise">
-      <text class="kicker">追问</text>
-      <text class="article-title serif">{{item.question}}</text>
-      <rich-text class="rich" :nodes="(item.nodes)" />
-    </view>
-  </view>
-
-  <view v-if="hasReading" class="summary-actions">
-    <button class="btn-secondary" hover-class="pressed" @tap="openFollow">继续追问</button>
-    <button class="btn-primary" hover-class="pressed" @tap="restart">开启新占卜</button>
-  </view>
-
-  <text class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
-  </view>
-
-  <view :class="&quot;mask &quot; + (followClosing ? 'closing' : '')" v-if="followOpen || followClosing" @tap="closeFollow">
-    <view class="dialog" @tap.stop="noop">
-      <view class="dialog-head">
-        <text class="dialog-title serif">继续追问</text>
-        <view class="close" @tap="closeFollow">×</view>
+  <view v-if="hasReading &amp;&amp; followups.length" class="thread">
+    <view v-for="(item, index) in followups" :key="item.id" class="turn">
+      <view class="bubble mine">
+        <text class="bubble-text">{{item.question}}</text>
       </view>
-      <text class="dialog-desc">基于已经抽出的牌继续问。不会重新抽牌。</text>
-      <textarea class="area" maxlength="1000" :value="(followQuestion)" placeholder="例如：如果先不动主业，我这三个月可以做什么？" placeholder-class="ph" @input="onFollow" />
-      <button class="btn-primary block" hover-class="pressed" :disabled="(busy)" @tap="sendFollow">发送</button>
+      <view class="bubble theirs">
+        <text class="who">占卜师</text>
+        <rich-text v-if="item.content" class="rich" :nodes="(item.nodes)" />
+        <text v-if="item.pending" class="caret">▍</text>
+      </view>
     </view>
   </view>
-  <ritual-wait v-if="waitLabel" cover :label="(waitLabel)" />
+
+  <view id="follow-end"></view>
+  <view v-if="hasReading" class="composer-space" :style="&quot;height: &quot; + (composerHeight + keyboardInset) + &quot;px;&quot;"></view>
+  <text v-else class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
+  </view>
+
+  <view v-if="hasReading" :class="&quot;composer-dock &quot; + (composerFocused ? 'focused' : '') + &quot; &quot; + (keyboardInset ? 'raised' : '')" :style="&quot;bottom: &quot; + (keyboardInset) + &quot;px;&quot;">
+    <view class="composer">
+      <textarea class="composer-input" :style="&quot;height: &quot; + (composerLines * 44) + &quot;rpx;&quot;" maxlength="1000" :value="(followQuestion)" placeholder="基于这组牌，继续问" placeholder-class="ph" :disabled="(busy)" confirm-type="send" :adjust-position="(false)" :show-confirm-bar="(false)" aria-label="追问内容" @input="onFollow" @confirm="sendFollow" @focus="onComposerFocus" @blur="onComposerBlur" @linechange="onComposerLineChange" @keyboardheightchange="onComposerKeyboard" />
+      <button class="send" size="mini" hover-class="pressed" :disabled="(busy || !canSend)" aria-label="发送追问" @tap="sendFollow">
+        <view class="send-arrow" aria-hidden="true"></view>
+      </button>
+    </view>
+    <text class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
+  </view>
+
+  <ritual-wait v-if="waitLabel" cover :cycle="(waitLabel === '正在解读')" :label="(waitLabel)" />
   <veil />
 </view>
 
@@ -114,8 +115,9 @@ function decorateFollowups(items) {
   return (items || []).map((item) => ({
     id: item.id,
     question: item.question,
-    content: item.content,
+    content: item.content || "",
     nodes: toNodes(item.content, { color: "#c1c8c5" }),
+    pending: !!item.pending,
   }))
 }
 
@@ -138,16 +140,25 @@ const definition = definePage({
     showSplit: false,
     cardSectionOpen: false,
     hasReading: false,
-    followOpen: false,
     followQuestion: "",
+    canSend: false,
+    composerFocused: false,
+    composerLines: 2,
+    composerHeight: 0,
+    keyboardInset: 0,
     busy: false,
-    followClosing: false,
     waitLabel: "",
     summaryDelay: 0,
     motion: "",
   },
   onUnload() {
-    if (this._followTimer) clearTimeout(this._followTimer)
+    this._left = true
+    clearTimeout(this._focusTimer)
+    if (this._viewport) {
+      this._viewport.removeEventListener("resize", this._viewportChanged)
+      this._viewport.removeEventListener("scroll", this._viewportChanged)
+    }
+    if (this._followTask) this._followTask.cancel()
   },
   onLoad() {
     const view = getApp().globalData.readingView
@@ -156,6 +167,23 @@ const definition = definePage({
       return
     }
     this.show(view)
+    // H5 / Capacitor: the visual viewport shrinks even when the layout viewport does not.
+    if (typeof window !== "undefined" && window.visualViewport) {
+      this._viewport = window.visualViewport
+      this._viewportChanged = () => {
+        const inset = Math.max(0, Math.round(window.innerHeight - this._viewport.height - this._viewport.offsetTop))
+        this.setKeyboardInset(inset)
+      }
+      this._viewport.addEventListener("resize", this._viewportChanged)
+      this._viewport.addEventListener("scroll", this._viewportChanged)
+    }
+  },
+  onReady() {
+    this.measureComposer()
+  },
+  onResize() {
+    this.measureComposer()
+    if (this._viewportChanged) this._viewportChanged()
   },
   show(view) {
     const parsed = parseReading(view.content)
@@ -193,29 +221,65 @@ const definition = definePage({
       showSplit: filled === cards.length && filled >= 1,
       cardSectionOpen: false,
       hasReading: !!view.content,
-      followOpen: false,
       followQuestion: "",
+      canSend: false,
+      composerLines: 2,
     })
+    this.measureComposer()
+  },
+  remember(followups) {
+    const next = { ...(getApp().globalData.readingView || {}), followups }
+    getApp().globalData.readingView = next
+  },
+  afterRender(callback) {
+    if (this.$nextTick) this.$nextTick(callback)
+    else uni.nextTick(callback)
+  },
+  scrollFollow() {
+    this.afterRender(() => {
+      if (!this._left) uni.pageScrollTo({ selector: "#follow-end", duration: 200 })
+    })
+  },
+  measureComposer() {
+    this.afterRender(() => {
+      if (this._left || !this.data.hasReading) return
+      uni.createSelectorQuery().in(this).select(".composer-dock").boundingClientRect((rect) => {
+        if (rect && !this._left) this.setData({ composerHeight: Math.ceil(rect.height) })
+      }).exec()
+    })
+  },
+  setKeyboardInset(height) {
+    const keyboardInset = Math.max(0, Number(height) || 0)
+    if (keyboardInset === this.data.keyboardInset) return
+    this.setData({ keyboardInset })
+    this.measureComposer()
+    if (this.data.composerFocused) this.scrollFollow()
+  },
+  onComposerKeyboard(e) {
+    if (!this._viewport) this.setKeyboardInset(e.detail.height)
+  },
+  onComposerFocus(e) {
+    this.setData({ composerFocused: true })
+    if (this._viewportChanged) this._viewportChanged()
+    else if (e.detail.height !== undefined) this.setKeyboardInset(e.detail.height)
+    this.scrollFollow()
+    clearTimeout(this._focusTimer)
+    this._focusTimer = setTimeout(() => this.scrollFollow(), 350)
+  },
+  onComposerBlur() {
+    clearTimeout(this._focusTimer)
+    this.setData({ composerFocused: false })
+  },
+  onComposerLineChange(e) {
+    const composerLines = Math.max(2, Math.min(5, e.detail.lineCount || 2))
+    if (composerLines === this.data.composerLines) return
+    this.setData({ composerLines })
+    this.measureComposer()
+    if (this.data.composerFocused) this.scrollFollow()
   },
   save() {
     uni.showToast({ title: "已记入占卜记录", icon: "none" })
   },
-  restart() {
-    uni.reLaunch({ url: "/pages/home/home" })
-  },
-  openFollow() {
-    if (!this.data.sessionId) return api.fail("这次记录没有会话，无法追问")
-    if (this._followTimer) clearTimeout(this._followTimer)
-    this.setData({ followOpen: true, followClosing: false })
-  },
-  closeFollow() {
-    if (this.data.busy || this.data.followClosing) return
-    this.setData({ followClosing: true })
-    this._followTimer = setTimeout(() => {
-      this.setData({ followOpen: false, followClosing: false })
-    }, 680)
-  },
-  noop() {},
   toggleCard(e) {
     const index = Number(e.currentTarget.dataset.index)
     const card = this.data.cards[index]
@@ -226,7 +290,8 @@ const definition = definePage({
     this.setData({ cardSectionOpen: !this.data.cardSectionOpen })
   },
   onFollow(e) {
-    this.setData({ followQuestion: e.detail.value })
+    const followQuestion = e.detail.value
+    this.setData({ followQuestion, canSend: !!followQuestion.trim() })
   },
   async generate() {
     if (this.data.busy || !this.data.drawId) return
@@ -250,24 +315,52 @@ const definition = definePage({
   async sendFollow() {
     const question = this.data.followQuestion.trim()
     if (!question || this.data.busy) return
-    this.setData({ busy: true, waitLabel: "正在回应" })
+    if (!this.data.sessionId) return api.fail("这次记录没有会话，无法追问")
+    const id = Date.now()
+    const index = this.data.followups.length
+    const followups = this.data.followups.concat([{ id, question, content: "", nodes: [], pending: true }])
+    this.setData({ followups, followQuestion: "", canSend: false, composerLines: 2, busy: true })
+    this.measureComposer()
+    this.scrollFollow()
+    const paint = (text, pending) => {
+      if (this._left) return
+      this.setData({
+        [`followups[${index}].content`]: text,
+        [`followups[${index}].nodes`]: text ? toNodes(text, { color: "#c1c8c5" }) : [],
+        [`followups[${index}].pending`]: pending,
+      })
+    }
     try {
-      const data = await api.post(`/sessions/${this.data.sessionId}/followups`, {
+      const task = api.followStream(this.data.sessionId, {
         question,
         draw_id: this.data.drawId || undefined,
-        stream: false,
+      }, (event) => {
+        if (event.type === "text") paint(event.text || "", true)
       })
-      const followups = decorateFollowups(
-        this.data.followups.concat([{ id: Date.now(), question, content: data.content || "" }]),
-      )
-      const next = { ...(getApp().globalData.readingView || {}), followups }
-      getApp().globalData.readingView = next
-      this.setData({ followups, followQuestion: "", followOpen: false, followClosing: true })
-      this._followTimer = setTimeout(() => this.setData({ followClosing: false }), 680)
+      this._followTask = task
+      const data = await task.done
+      const text = (data && data.content) || ""
+      paint(text, false)
+      this.remember(this.data.followups.map((item) => (
+        item.id === id ? { id, question, content: text } : { id: item.id, question: item.question, content: item.content }
+      )))
+      this.scrollFollow()
     } catch (error) {
+      if (this._left || error.message === "已取消") return
+      const current = (this.data.followups || []).find((item) => item.id === id)
+      if (!current || !current.content) {
+        this.setData({
+          followups: this.data.followups.filter((item) => item.id !== id),
+          followQuestion: question,
+          canSend: true,
+        })
+      } else {
+        paint(current.content, false)
+      }
       api.fail(error.message)
     } finally {
-      this.setData({ busy: false, waitLabel: "" })
+      this._followTask = null
+      if (!this._left) this.setData({ busy: false })
     }
   },
 })
@@ -372,8 +465,7 @@ export default definition
 }
 
 .summary-head,
-.dialog-head,
-.summary-actions {
+.dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -507,13 +599,168 @@ export default definition
   font-size: 36rpx;
 }
 
-.summary-actions {
-  margin-top: 4rpx;
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 28rpx;
 }
 
-.summary-actions .btn-secondary,
-.summary-actions .btn-primary {
-  flex: 1;
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.bubble {
+  max-width: 86%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 24rpx;
+  padding: 20rpx 24rpx;
+  overflow-wrap: anywhere;
+}
+
+.bubble.mine {
+  align-self: flex-end;
+  background: rgba(233, 193, 118, 0.16);
+  border: 1px solid rgba(233, 193, 118, 0.45);
+  border-bottom-right-radius: 8rpx;
+}
+
+.bubble.theirs {
+  align-self: flex-start;
+  background: #1c2120;
+  border: 1px solid rgba(65, 72, 70, 0.8);
+  border-bottom-left-radius: 8rpx;
+}
+
+.who {
+  display: block;
+  margin-bottom: 8rpx;
+  color: #e9c176;
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+
+.bubble-text {
+  color: #f3efe4;
+  font-size: 28rpx;
+  line-height: 44rpx;
+  white-space: pre-wrap;
+}
+
+.caret {
+  color: #e9c176;
+  font-size: 28rpx;
+  line-height: 44rpx;
+  animation: blink 1s steps(1) infinite;
+}
+
+.composer-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-width: 480px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 20rpx 40rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: #0f1413;
+  border-top: 1px solid rgba(65, 72, 70, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.composer-dock.raised {
+  padding-bottom: 16rpx;
+}
+
+.composer {
+  position: relative;
+  box-sizing: border-box;
+  padding: 24rpx 108rpx 24rpx 26rpx;
+  background: #1c2120;
+  border: 1px solid #414846;
+  border-radius: 32rpx;
+  transition: border-color 180ms ease;
+}
+
+.focused .composer {
+  border-color: rgba(233, 193, 118, 0.7);
+}
+
+.composer-input {
+  display: block;
+  width: 100%;
+  min-height: 88rpx;
+  max-height: 220rpx;
+  box-sizing: border-box;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: #dfe3e1;
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.composer .send {
+  position: absolute;
+  right: 16rpx;
+  bottom: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  min-width: 64rpx;
+  max-width: 64rpx;
+  min-height: 64rpx;
+  max-height: 64rpx;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  background: #e9c176;
+  color: #412d00;
+  border: 0;
+  border-radius: 16rpx;
+  line-height: 1;
+}
+
+.composer .send[disabled] {
+  background: #343c39;
+  color: #79837e;
+  opacity: 1;
+}
+
+.send-arrow {
+  position: relative;
+  width: 28rpx;
+  height: 32rpx;
+}
+
+.send-arrow::before {
+  content: "";
+  position: absolute;
+  top: 2rpx;
+  left: 5rpx;
+  width: 18rpx;
+  height: 18rpx;
+  box-sizing: border-box;
+  border-top: 3rpx solid currentColor;
+  border-left: 3rpx solid currentColor;
+  transform: rotate(45deg);
+}
+
+.send-arrow::after {
+  content: "";
+  position: absolute;
+  top: 2rpx;
+  bottom: 0;
+  left: 13rpx;
+  width: 3rpx;
+  border-radius: 3rpx;
+  background: currentColor;
 }
 
 .disclaimer {
@@ -521,76 +768,21 @@ export default definition
   text-align: center;
 }
 
-.mask {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 30;
-  background: rgba(10, 15, 14, 0.82);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40rpx;
-  box-sizing: border-box;
-}
-
-.dialog {
-  width: 100%;
-  background: #262b2a;
-  border: 1px solid rgba(233, 193, 118, 0.4);
-  border-radius: 32rpx;
-  padding: 36rpx;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 20rpx;
-}
-
-.dialog-title {
-  color: #e9c176;
-  font-size: 44rpx;
-  line-height: 56rpx;
-  font-weight: 600;
-}
-
-.close {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 999rpx;
-  border: 1px solid rgba(65, 72, 70, 0.9);
-  background: #1c2120;
-  color: #c1c8c5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 36rpx;
-}
-
-.area {
-  width: 100%;
-  height: 180rpx;
-  box-sizing: border-box;
-  background: #0a0f0e;
-  border: 1px solid #414846;
-  border-radius: 20rpx;
-  padding: 24rpx;
-  color: #dfe3e1;
-  font-size: 28rpx;
-  line-height: 44rpx;
-}
-
-.dialog-desc {
-  text-align: left;
+@keyframes blink {
+  0%,
+  45% { opacity: 1; }
+  50%,
+  100% { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fold-mark,
   .fold .card-line,
   .fold-body,
-  .fold-inner {
+  .fold-inner,
+  .caret {
     transition: none !important;
+    animation: none !important;
   }
 }
 

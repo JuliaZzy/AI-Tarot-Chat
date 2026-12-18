@@ -4,9 +4,10 @@ const PATH = "/music/hypnotic-piano.mp3"
 let audio = null
 let opening = null
 let enabled = true
-let playing = false
-let starting = false
 let armed = false
+let lastToggle = 0
+let blockUntil = 0
+const players = []
 
 function onPhone() {
   try {
@@ -54,36 +55,60 @@ function source() {
   })
 }
 
+function alive(player) {
+  return player && !player._dead && enabled && Date.now() >= blockUntil
+}
+
 function play(player) {
-  if (!player || !enabled || playing || starting) return
-  starting = true
+  if (!alive(player) || player._played) return
+  player._played = true
   try {
+    player.volume = 1
     player.play()
   } catch (error) {
-  } finally {
-    starting = false
+    player._played = false
   }
 }
 
+function silence(player) {
+  if (!player || player._dead) return
+  player._dead = true
+  try { player.loop = false } catch (error) {}
+  try { player.volume = 0 } catch (error) {}
+  try { player.pause() } catch (error) {}
+  try { if (typeof player.stop === "function") player.stop() } catch (error) {}
+  try { player.src = "" } catch (error) {}
+  try { if (typeof player.destroy === "function") player.destroy() } catch (error) {}
+}
+
+function silenceAll() {
+  const list = players.splice(0)
+  audio = null
+  opening = null
+  list.forEach(silence)
+}
+
 function attach(player) {
-  const mine = () => audio === player
-  player.onPlay(() => { if (mine()) playing = true })
-  player.onPause(() => { if (mine()) playing = false })
-  player.onStop(() => { if (mine()) playing = false })
-  player.onEnded(() => { if (mine()) playing = false })
+  const mine = () => audio === player && !player._dead
   player.onCanplay(() => { if (mine()) play(player) })
-  player.onError(() => {
+  player.onEnded(() => {
     if (!mine()) return
+    player._played = false
+    play(player)
+  })
+  player.onError(() => {
+    if (audio !== player) return
     audio = null
-    playing = false
     opening = null
   })
 }
 
 function open(src) {
-  const player = wx.createInnerAudioContext()
+  if (!enabled || Date.now() < blockUntil) return
+  const player = wx.createInnerAudioContext({ useWebAudioImplement: false })
+  players.push(player)
   attach(player)
-  player.loop = true
+  player.loop = false
   player.obeyMuteSwitch = false
   player.autoplay = false
   player.src = src
@@ -94,7 +119,7 @@ function open(src) {
 function armGesture() {
   if (armed || typeof document === "undefined") return
   armed = true
-  const kick = () => { if (enabled && !playing) play(audio) }
+  const kick = () => { if (alive(audio)) play(audio) }
   document.addEventListener("click", kick, false)
 }
 
@@ -103,7 +128,7 @@ function isOn() {
 }
 
 function start() {
-  if (!enabled) return Promise.resolve()
+  if (!enabled || Date.now() < blockUntil) return Promise.resolve()
   if (wx.setInnerAudioOption) wx.setInnerAudioOption({ obeyMuteSwitch: false })
   armGesture()
   if (audio) {
@@ -117,8 +142,10 @@ function start() {
     return Promise.resolve()
   }
   opening = src.then((value) => {
+    opening = null
+    if (!enabled || Date.now() < blockUntil) return
     if (!audio) open(value)
-    else if (enabled) play(audio)
+    else play(audio)
   }).catch(() => {
     opening = null
   })
@@ -126,14 +153,13 @@ function start() {
 }
 
 function toggle() {
-  if (enabled && !playing) {
-    start()
-    return true
-  }
+  const now = Date.now()
+  if (now - lastToggle < 400) return enabled
+  lastToggle = now
   enabled = !enabled
   if (!enabled) {
-    playing = false
-    if (audio) audio.pause()
+    blockUntil = now + 600
+    silenceAll()
     return false
   }
   start()

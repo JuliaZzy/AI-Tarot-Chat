@@ -85,8 +85,7 @@ const definition = definePage({
   },
   onUnload() {
     this._left = true
-    this._motionGen = (this._motionGen || 0) + 1
-    if (this._motionTimer) clearTimeout(this._motionTimer)
+    this.finishShuffle()
     if (this._leaveTimer) clearTimeout(this._leaveTimer)
   },
   bootstrap() {
@@ -156,32 +155,35 @@ const definition = definePage({
     })
   },
   playShuffle() {
-    if (this.data.deckPose === "cutting" || this.data.leaving) return
-    this._motionGen = (this._motionGen || 0) + 1
-    const gen = this._motionGen
-    // One gentle riffle: split, cascade together, press the deck square.
-    const steps = [
-      ["split", 300],
-      ["riffle", 580],
-      ["square", 260],
-      ["", 40],
-    ]
-    const run = (index) => {
-      if (this._left || this._motionGen !== gen || this.data.leaving) return
-      const step = steps[index]
-      this.setData({ deckPose: step[0] })
-      this._motionTimer = setTimeout(() => {
-        if (this._left || this._motionGen !== gen || this.data.leaving) return
-        const next = index + 1
-        if (next < steps.length) run(next)
-      }, step[1])
-    }
-    run(0)
+    // Keep the original split, staggered riffle and square-up choreography.
+    return new Promise((resolve) => {
+      this._shuffleDone = resolve
+      const steps = [["split", 300], ["riffle", 580], ["square", 260], ["", 40]]
+      const run = (index) => {
+        if (this._left || this._shuffleDone !== resolve) return
+        const [deckPose, duration] = steps[index]
+        this.setData({ deckPose }, () => {
+          if (this._left || this._shuffleDone !== resolve) return
+          this._motionTimer = setTimeout(() => {
+            if (index + 1 < steps.length) run(index + 1)
+            else this.finishShuffle()
+          }, duration)
+        })
+      }
+      run(0)
+    })
+  },
+  finishShuffle() {
+    if (this._motionTimer) clearTimeout(this._motionTimer)
+    const done = this._shuffleDone
+    this._shuffleDone = null
+    if (!this._left && done) this.setData({ deckPose: "" })
+    if (done) done()
   },
   async shuffle() {
     if (this.data.leaving || this._shuffleLock) return
-    this.playShuffle()
     this._shuffleLock = true
+    const motion = this.playShuffle()
     this.setData({ shuffling: true, shuffled: false, note: "正在洗牌，请稍候…" })
     try {
       await this.ensureDraw()
@@ -196,8 +198,10 @@ const definition = definePage({
           this.setData({ drawToken: data.token })
         }
       }
+      await motion
       if (!this._left && !this.data.leaving) this.setData({ shuffled: true, note: "洗好了。可以再洗，或切牌" })
     } catch (error) {
+      await motion
       if (!this._left) this.setData({ note: "洗牌未完成，请重试" })
       if (!this.data.loadError) api.fail(error.message)
     } finally {
@@ -211,8 +215,6 @@ const definition = definePage({
     this.setData({ busy: true })
     try {
       const data = await api.post(`/draws/${this.data.drawId}/cut`, { token: this.data.drawToken })
-      this._motionGen = (this._motionGen || 0) + 1
-      if (this._motionTimer) clearTimeout(this._motionTimer)
       const significator = data.significator
         ? {
             card_id: data.significator.card_id,
@@ -231,11 +233,12 @@ const definition = definePage({
       ritual.drawSpent = false
       getApp().globalData.ritual = ritual
       const pose = significator ? "cutting-sig" : "cutting"
-      this.setData({ leaving: true, deckPose: pose, note: "" })
-      this._leaveTimer = setTimeout(() => {
-        if (this._left) return
-        uni.redirectTo({ url: "/pages/focus/focus" })
-      }, significator ? 2100 : 2500)
+      this.setData({ leaving: true, deckPose: pose, note: "" }, () => {
+        this._leaveTimer = setTimeout(() => {
+          if (this._left) return
+          uni.redirectTo({ url: "/pages/focus/focus" })
+        }, significator ? 1460 : 1180)
+      })
     } catch (error) {
       api.fail(error.message)
       this.setData({ busy: false })
@@ -342,7 +345,7 @@ export default definition
   background: rgba(0, 0, 0, 0.5);
   filter: blur(6rpx);
   transform: translateX(-50%);
-  transition: width 480ms ease, opacity 480ms ease;
+  transition: width 480ms ease, transform 480ms ease, opacity 480ms ease;
 }
 
 .deck.split .deck-shadow {
@@ -358,7 +361,7 @@ export default definition
 
 .deck.cutting .deck-shadow,
 .deck.cutting-sig .deck-shadow {
-  width: 300rpx;
+  transform: translateX(-50%) scaleX(2.4);
   opacity: 0.4;
 }
 
@@ -366,26 +369,27 @@ export default definition
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 1;
+  z-index: var(--z);
   width: 72rpx;
   height: 108rpx;
   border-radius: 6rpx;
   overflow: hidden;
   transform-origin: 50% 100%;
   transition: transform 280ms cubic-bezier(0.22, 0.75, 0.24, 1);
+  transform: translate3d(calc(var(--x) * 1rpx), calc(var(--y) * 1rpx), 0);
   box-shadow: 0 6rpx 12rpx rgba(0, 0, 0, 0.28);
 }
-
-.i0 { z-index: 1; transform: translate(6rpx, 18rpx) rotate(0deg); }
-.i1 { z-index: 2; transform: translate(6rpx, 15rpx) rotate(0deg); }
-.i2 { z-index: 3; transform: translate(6rpx, 12rpx) rotate(0deg); }
-.i3 { z-index: 4; transform: translate(3rpx, 12rpx) rotate(0deg); }
-.i4 { z-index: 5; transform: translate(3rpx, 9rpx) rotate(0deg); }
-.i5 { z-index: 6; transform: translate(3rpx, 6rpx) rotate(0deg); }
-.i6 { z-index: 7; transform: translate(3rpx, 6rpx) rotate(0deg); }
-.i7 { z-index: 8; transform: translate(0rpx, 3rpx) rotate(0deg); }
-.i8 { z-index: 9; transform: translate(0rpx, 3rpx) rotate(0deg); }
-.i9 { z-index: 10; transform: translate(0, 0) rotate(0deg); }
+/* Scalar offsets keep zero values valid inside calc after rpx conversion. */
+.i0 { --x: 6; --y: 18; --z: 1; }
+.i1 { --x: 6; --y: 15; --z: 2; }
+.i2 { --x: 6; --y: 12; --z: 3; }
+.i3 { --x: 3; --y: 12; --z: 4; }
+.i4 { --x: 3; --y: 9; --z: 5; }
+.i5 { --x: 3; --y: 6; --z: 6; }
+.i6 { --x: 3; --y: 6; --z: 7; }
+.i7 { --x: 0; --y: 3; --z: 8; }
+.i8 { --x: 0; --y: 3; --z: 9; }
+.i9 { --x: 0; --y: 0; --z: 10; }
 
 /* One riffle. Even cards go left, odd cards go right, then they fall back together. */
 .deck.split .i0 { transform: translate(-108rpx, 26rpx) rotate(-11deg); }
@@ -421,174 +425,129 @@ export default definition
   transition-timing-function: cubic-bezier(0.18, 1.15, 0.36, 1);
 }
 
+/* Lift and travel follow a single arc. The next packet starts before this one lands. */
 .deck.cutting .leaf,
 .deck.cutting-sig .leaf {
+  will-change: transform;
+  transform-origin: 50% 50%;
   transition: none;
+  animation: cut-top 620ms linear forwards;
 }
 
-.deck.cutting .i9 { animation: cut-top-9 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting .i8 { animation: cut-top-8 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting .i7 { animation: cut-top-7 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting .i6 { animation: cut-top-6 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting .i5 { animation: cut-top-5 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting .i4 { animation: cut-cover-4 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z4 1400ms linear both; }
-.deck.cutting .i3 { animation: cut-cover-3 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z3 1400ms linear both; }
-.deck.cutting .i2 { animation: cut-cover-2 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z2 1400ms linear both; }
-.deck.cutting .i1 { animation: cut-cover-1 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z1 1400ms linear both; }
-.deck.cutting .i0 { animation: cut-cover-0 1400ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-z0 1400ms linear both; }
+.deck.cutting .i0,
+.deck.cutting .i1,
+.deck.cutting .i2,
+.deck.cutting .i3,
+.deck.cutting .i4,
+.deck.cutting-sig .i0,
+.deck.cutting-sig .i1,
+.deck.cutting-sig .i2,
+.deck.cutting-sig .i3 {
+  animation: cut-cover 780ms linear 340ms both, cut-stack 780ms step-end 340ms both;
+}
 
-.deck.cutting-sig .i9 { animation: sig-top-9 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting-sig .i8 { animation: sig-top-8 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting-sig .i7 { animation: sig-top-7 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting-sig .i6 { animation: sig-top-6 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting-sig .i5 { animation: sig-top-5 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both; }
-.deck.cutting-sig .i4 { animation: cut-sig-card 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, cut-sig-z 1800ms linear both; }
-.deck.cutting-sig .i3 { animation: cut-sig-cover-3 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, sig-z3 1800ms linear both; }
-.deck.cutting-sig .i2 { animation: cut-sig-cover-2 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, sig-z2 1800ms linear both; }
-.deck.cutting-sig .i1 { animation: cut-sig-cover-1 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, sig-z1 1800ms linear both; }
-.deck.cutting-sig .i0 { animation: cut-sig-cover-0 1800ms cubic-bezier(0.4, 0.08, 0.2, 1) both, sig-z0 1800ms linear both; }
+.deck.cutting-sig .i0,
+.deck.cutting-sig .i1,
+.deck.cutting-sig .i2,
+.deck.cutting-sig .i3 {
+  animation-delay: 620ms;
+}
 
-@keyframes cut-top-9 {
-  0% { transform: translate(0, 0); }
-  24% { transform: translate(120rpx, 0); }
-  42% { transform: translate(0, -70rpx) rotate(-5deg); }
-  58%, 100% { transform: translate(-120rpx, 4rpx) rotate(0deg); }
+.deck.cutting-sig .i4 {
+  animation: cut-significator 440ms linear 380ms both;
 }
-@keyframes cut-top-8 {
-  0% { transform: translate(0, 3rpx); }
-  24% { transform: translate(120rpx, 3rpx); }
-  42% { transform: translate(2rpx, -66rpx) rotate(-5deg); }
-  58%, 100% { transform: translate(-120rpx, 8rpx) rotate(0deg); }
-}
-@keyframes cut-top-7 {
-  0% { transform: translate(0, 3rpx); }
-  24% { transform: translate(120rpx, 3rpx); }
-  42% { transform: translate(4rpx, -62rpx) rotate(-5deg); }
-  58%, 100% { transform: translate(-120rpx, 12rpx) rotate(0deg); }
-}
-@keyframes cut-top-6 {
-  0% { transform: translate(3rpx, 6rpx); }
-  24% { transform: translate(122rpx, 6rpx); }
-  42% { transform: translate(6rpx, -58rpx) rotate(-5deg); }
-  58%, 100% { transform: translate(-122rpx, 16rpx) rotate(0deg); }
-}
-@keyframes cut-top-5 {
-  0% { transform: translate(3rpx, 6rpx); }
-  24% { transform: translate(122rpx, 6rpx); }
-  42% { transform: translate(8rpx, -54rpx) rotate(-5deg); }
-  58%, 100% { transform: translate(-122rpx, 20rpx) rotate(0deg); }
-}
-@keyframes cut-cover-4 {
-  0% { transform: translate(3rpx, 9rpx); }
-  24%, 58% { transform: translate(122rpx, 9rpx); }
-  78% { transform: translate(0, -36rpx) rotate(-3deg); }
-  100% { transform: translate(-124rpx, -16rpx) rotate(0deg); }
-}
-@keyframes cut-cover-3 {
-  0% { transform: translate(3rpx, 12rpx); }
-  24%, 58% { transform: translate(122rpx, 12rpx); }
-  78% { transform: translate(4rpx, -30rpx) rotate(-2deg); }
-  100% { transform: translate(-124rpx, -12rpx) rotate(0deg); }
-}
-@keyframes cut-cover-2 {
-  0% { transform: translate(6rpx, 12rpx); }
-  24%, 58% { transform: translate(124rpx, 12rpx); }
-  78% { transform: translate(8rpx, -24rpx) rotate(-1deg); }
-  100% { transform: translate(-124rpx, -8rpx) rotate(0deg); }
-}
-@keyframes cut-cover-1 {
-  0% { transform: translate(6rpx, 15rpx); }
-  24%, 58% { transform: translate(126rpx, 15rpx); }
-  78% { transform: translate(10rpx, -18rpx) rotate(0deg); }
-  100% { transform: translate(-122rpx, -4rpx) rotate(0deg); }
-}
-@keyframes cut-cover-0 {
-  0% { transform: translate(6rpx, 18rpx); }
-  24%, 58% { transform: translate(126rpx, 18rpx); }
-  78% { transform: translate(12rpx, -12rpx) rotate(0deg); }
-  100% { transform: translate(-122rpx, 0) rotate(0deg); }
-}
-@keyframes cut-z4 { 0%, 70% { z-index: 5; } 71%, 100% { z-index: 15; } }
-@keyframes cut-z3 { 0%, 70% { z-index: 4; } 71%, 100% { z-index: 14; } }
-@keyframes cut-z2 { 0%, 70% { z-index: 3; } 71%, 100% { z-index: 13; } }
-@keyframes cut-z1 { 0%, 70% { z-index: 2; } 71%, 100% { z-index: 12; } }
-@keyframes cut-z0 { 0%, 70% { z-index: 1; } 71%, 100% { z-index: 11; } }
 
-@keyframes sig-top-9 {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(120rpx, 0); }
-  34% { transform: translate(0, -70rpx) rotate(-5deg); }
-  46%, 100% { transform: translate(-120rpx, 4rpx) rotate(0deg); }
+@keyframes cut-top {
+  0% { transform: translate3d(calc(var(--x) * 1rpx + -0.000rpx), calc(var(--y) * 1rpx + 0.000rpx), 0) rotate(-0.000deg); }
+  5% { transform: translate3d(calc(var(--x) * 1rpx + -0.798rpx), calc(var(--y) * 1rpx + -1.190rpx), 0) rotate(-0.114deg); }
+  10% { transform: translate3d(calc(var(--x) * 1rpx + -3.080rpx), calc(var(--y) * 1rpx + -4.591rpx), 0) rotate(-0.439deg); }
+  15% { transform: translate3d(calc(var(--x) * 1rpx + -6.683rpx), calc(var(--y) * 1rpx + -9.909rpx), 0) rotate(-0.948deg); }
+  20% { transform: translate3d(calc(var(--x) * 1rpx + -11.440rpx), calc(var(--y) * 1rpx + -16.743rpx), 0) rotate(-1.605deg); }
+  25% { transform: translate3d(calc(var(--x) * 1rpx + -17.188rpx), calc(var(--y) * 1rpx + -24.529rpx), 0) rotate(-2.357deg); }
+  30% { transform: translate3d(calc(var(--x) * 1rpx + -23.760rpx), calc(var(--y) * 1rpx + -32.518rpx), 0) rotate(-3.138deg); }
+  35% { transform: translate3d(calc(var(--x) * 1rpx + -30.992rpx), calc(var(--y) * 1rpx + -39.821rpx), 0) rotate(-3.870deg); }
+  40% { transform: translate3d(calc(var(--x) * 1rpx + -38.720rpx), calc(var(--y) * 1rpx + -45.507rpx), 0) rotate(-4.469deg); }
+  45% { transform: translate3d(calc(var(--x) * 1rpx + -46.778rpx), calc(var(--y) * 1rpx + -48.754rpx), 0) rotate(-4.863deg); }
+  50% { transform: translate3d(calc(var(--x) * 1rpx + -55.000rpx), calc(var(--y) * 1rpx + -49.000rpx), 0) rotate(-5.000deg); }
+  55% { transform: translate3d(calc(var(--x) * 1rpx + -63.223rpx), calc(var(--y) * 1rpx + -46.063rpx), 0) rotate(-4.863deg); }
+  60% { transform: translate3d(calc(var(--x) * 1rpx + -71.280rpx), calc(var(--y) * 1rpx + -40.179rpx), 0) rotate(-4.469deg); }
+  65% { transform: translate3d(calc(var(--x) * 1rpx + -79.008rpx), calc(var(--y) * 1rpx + -31.964rpx), 0) rotate(-3.870deg); }
+  70% { transform: translate3d(calc(var(--x) * 1rpx + -86.240rpx), calc(var(--y) * 1rpx + -22.294rpx), 0) rotate(-3.138deg); }
+  75% { transform: translate3d(calc(var(--x) * 1rpx + -92.812rpx), calc(var(--y) * 1rpx + -12.154rpx), 0) rotate(-2.357deg); }
+  80% { transform: translate3d(calc(var(--x) * 1rpx + -98.560rpx), calc(var(--y) * 1rpx + -2.487rpx), 0) rotate(-1.605deg); }
+  85% { transform: translate3d(calc(var(--x) * 1rpx + -103.317rpx), calc(var(--y) * 1rpx + 5.904rpx), 0) rotate(-0.948deg); }
+  90% { transform: translate3d(calc(var(--x) * 1rpx + -106.920rpx), calc(var(--y) * 1rpx + 12.401rpx), 0) rotate(-0.439deg); }
+  95% { transform: translate3d(calc(var(--x) * 1rpx + -109.203rpx), calc(var(--y) * 1rpx + 16.549rpx), 0) rotate(-0.114deg); }
+  100% { transform: translate3d(calc(var(--x) * 1rpx + -110.000rpx), calc(var(--y) * 1rpx + 18.000rpx), 0) rotate(-0.000deg); }
 }
-@keyframes sig-top-8 {
-  0% { transform: translate(0, 3rpx); }
-  20% { transform: translate(120rpx, 3rpx); }
-  34% { transform: translate(2rpx, -66rpx) rotate(-5deg); }
-  46%, 100% { transform: translate(-120rpx, 8rpx) rotate(0deg); }
+
+@keyframes cut-cover {
+  0% { transform: translate3d(calc(var(--x) * 1rpx + -0.000rpx), calc(var(--y) * 1rpx + -0.000rpx), 0) rotate(-0.000deg); }
+  5% { transform: translate3d(calc(var(--x) * 1rpx + -0.798rpx), calc(var(--y) * 1rpx + -1.770rpx), 0) rotate(-0.091deg); }
+  10% { transform: translate3d(calc(var(--x) * 1rpx + -3.080rpx), calc(var(--y) * 1rpx + -6.829rpx), 0) rotate(-0.351deg); }
+  15% { transform: translate3d(calc(var(--x) * 1rpx + -6.683rpx), calc(var(--y) * 1rpx + -14.752rpx), 0) rotate(-0.759deg); }
+  20% { transform: translate3d(calc(var(--x) * 1rpx + -11.440rpx), calc(var(--y) * 1rpx + -24.980rpx), 0) rotate(-1.284deg); }
+  25% { transform: translate3d(calc(var(--x) * 1rpx + -17.188rpx), calc(var(--y) * 1rpx + -36.753rpx), 0) rotate(-1.886deg); }
+  30% { transform: translate3d(calc(var(--x) * 1rpx + -23.760rpx), calc(var(--y) * 1rpx + -49.082rpx), 0) rotate(-2.511deg); }
+  35% { transform: translate3d(calc(var(--x) * 1rpx + -30.992rpx), calc(var(--y) * 1rpx + -60.800rpx), 0) rotate(-3.096deg); }
+  40% { transform: translate3d(calc(var(--x) * 1rpx + -38.720rpx), calc(var(--y) * 1rpx + -70.693rpx), 0) rotate(-3.575deg); }
+  45% { transform: translate3d(calc(var(--x) * 1rpx + -46.778rpx), calc(var(--y) * 1rpx + -77.678rpx), 0) rotate(-3.890deg); }
+  50% { transform: translate3d(calc(var(--x) * 1rpx + -55.000rpx), calc(var(--y) * 1rpx + -81.000rpx), 0) rotate(-4.000deg); }
+  55% { transform: translate3d(calc(var(--x) * 1rpx + -63.223rpx), calc(var(--y) * 1rpx + -80.369rpx), 0) rotate(-3.890deg); }
+  60% { transform: translate3d(calc(var(--x) * 1rpx + -71.280rpx), calc(var(--y) * 1rpx + -76.021rpx), 0) rotate(-3.575deg); }
+  65% { transform: translate3d(calc(var(--x) * 1rpx + -79.008rpx), calc(var(--y) * 1rpx + -68.657rpx), 0) rotate(-3.096deg); }
+  70% { transform: translate3d(calc(var(--x) * 1rpx + -86.240rpx), calc(var(--y) * 1rpx + -59.306rpx), 0) rotate(-2.511deg); }
+  75% { transform: translate3d(calc(var(--x) * 1rpx + -92.812rpx), calc(var(--y) * 1rpx + -49.128rpx), 0) rotate(-1.886deg); }
+  80% { transform: translate3d(calc(var(--x) * 1rpx + -98.560rpx), calc(var(--y) * 1rpx + -39.236rpx), 0) rotate(-1.284deg); }
+  85% { transform: translate3d(calc(var(--x) * 1rpx + -103.317rpx), calc(var(--y) * 1rpx + -30.565rpx), 0) rotate(-0.759deg); }
+  90% { transform: translate3d(calc(var(--x) * 1rpx + -106.920rpx), calc(var(--y) * 1rpx + -23.821rpx), 0) rotate(-0.351deg); }
+  95% { transform: translate3d(calc(var(--x) * 1rpx + -109.203rpx), calc(var(--y) * 1rpx + -19.509rpx), 0) rotate(-0.091deg); }
+  100% { transform: translate3d(calc(var(--x) * 1rpx + -110.000rpx), calc(var(--y) * 1rpx + -18.000rpx), 0) rotate(-0.000deg); }
 }
-@keyframes sig-top-7 {
-  0% { transform: translate(0, 3rpx); }
-  20% { transform: translate(120rpx, 3rpx); }
-  34% { transform: translate(4rpx, -62rpx) rotate(-5deg); }
-  46%, 100% { transform: translate(-120rpx, 12rpx) rotate(0deg); }
+
+@keyframes cut-significator {
+  0% { transform: translate3d(calc(var(--x) * 1rpx + 0.000rpx), calc(var(--y) * 1rpx + -0.000rpx), 0) rotate(-0.000deg); }
+  5% { transform: translate3d(calc(var(--x) * 1rpx + 0.841rpx), calc(var(--y) * 1rpx + -0.656rpx), 0) rotate(-0.137deg); }
+  10% { transform: translate3d(calc(var(--x) * 1rpx + 3.248rpx), calc(var(--y) * 1rpx + -2.532rpx), 0) rotate(-0.527deg); }
+  15% { transform: translate3d(calc(var(--x) * 1rpx + 7.047rpx), calc(var(--y) * 1rpx + -5.471rpx), 0) rotate(-1.138deg); }
+  20% { transform: translate3d(calc(var(--x) * 1rpx + 12.064rpx), calc(var(--y) * 1rpx + -9.272rpx), 0) rotate(-1.926deg); }
+  25% { transform: translate3d(calc(var(--x) * 1rpx + 18.125rpx), calc(var(--y) * 1rpx + -13.660rpx), 0) rotate(-2.828deg); }
+  30% { transform: translate3d(calc(var(--x) * 1rpx + 25.056rpx), calc(var(--y) * 1rpx + -18.284rpx), 0) rotate(-3.766deg); }
+  35% { transform: translate3d(calc(var(--x) * 1rpx + 32.683rpx), calc(var(--y) * 1rpx + -22.731rpx), 0) rotate(-4.644deg); }
+  40% { transform: translate3d(calc(var(--x) * 1rpx + 40.832rpx), calc(var(--y) * 1rpx + -26.570rpx), 0) rotate(-5.363deg); }
+  45% { transform: translate3d(calc(var(--x) * 1rpx + 49.329rpx), calc(var(--y) * 1rpx + -29.417rpx), 0) rotate(-5.835deg); }
+  50% { transform: translate3d(calc(var(--x) * 1rpx + 58.000rpx), calc(var(--y) * 1rpx + -31.000rpx), 0) rotate(-6.000deg); }
+  55% { transform: translate3d(calc(var(--x) * 1rpx + 66.671rpx), calc(var(--y) * 1rpx + -31.211rpx), 0) rotate(-5.835deg); }
+  60% { transform: translate3d(calc(var(--x) * 1rpx + 75.168rpx), calc(var(--y) * 1rpx + -30.122rpx), 0) rotate(-5.363deg); }
+  65% { transform: translate3d(calc(var(--x) * 1rpx + 83.317rpx), calc(var(--y) * 1rpx + -27.969rpx), 0) rotate(-4.644deg); }
+  70% { transform: translate3d(calc(var(--x) * 1rpx + 90.944rpx), calc(var(--y) * 1rpx + -25.100rpx), 0) rotate(-3.766deg); }
+  75% { transform: translate3d(calc(var(--x) * 1rpx + 97.875rpx), calc(var(--y) * 1rpx + -21.910rpx), 0) rotate(-2.828deg); }
+  80% { transform: translate3d(calc(var(--x) * 1rpx + 103.936rpx), calc(var(--y) * 1rpx + -18.776rpx), 0) rotate(-1.926deg); }
+  85% { transform: translate3d(calc(var(--x) * 1rpx + 108.953rpx), calc(var(--y) * 1rpx + -16.013rpx), 0) rotate(-1.138deg); }
+  90% { transform: translate3d(calc(var(--x) * 1rpx + 112.752rpx), calc(var(--y) * 1rpx + -13.860rpx), 0) rotate(-0.527deg); }
+  95% { transform: translate3d(calc(var(--x) * 1rpx + 115.159rpx), calc(var(--y) * 1rpx + -12.482rpx), 0) rotate(-0.137deg); }
+  100% { transform: translate3d(calc(var(--x) * 1rpx + 116.000rpx), calc(var(--y) * 1rpx + -12.000rpx), 0) rotate(-0.000deg); }
 }
-@keyframes sig-top-6 {
-  0% { transform: translate(3rpx, 6rpx); }
-  20% { transform: translate(122rpx, 6rpx); }
-  34% { transform: translate(6rpx, -58rpx) rotate(-5deg); }
-  46%, 100% { transform: translate(-122rpx, 16rpx) rotate(0deg); }
+
+@keyframes cut-stack {
+  0% { z-index: var(--z); }
+  20%, 100% { z-index: calc(var(--z) + 10); }
 }
-@keyframes sig-top-5 {
-  0% { transform: translate(3rpx, 6rpx); }
-  20% { transform: translate(122rpx, 6rpx); }
-  34% { transform: translate(8rpx, -54rpx) rotate(-5deg); }
-  46%, 100% { transform: translate(-122rpx, 20rpx) rotate(0deg); }
-}
-@keyframes cut-sig-card {
-  0% { transform: translate(3rpx, 9rpx); }
-  20%, 46% { transform: translate(122rpx, 9rpx); }
-  58% { transform: translate(168rpx, -30rpx) rotate(-8deg); }
-  70%, 100% { transform: translate(214rpx, -18rpx) rotate(-4deg); }
-}
-@keyframes cut-sig-z { 0%, 48% { z-index: 5; } 49%, 100% { z-index: 20; } }
-@keyframes cut-sig-cover-3 {
-  0% { transform: translate(3rpx, 12rpx); }
-  20%, 68% { transform: translate(122rpx, 12rpx); }
-  84% { transform: translate(0, -32rpx) rotate(-2deg); }
-  100% { transform: translate(-124rpx, -12rpx) rotate(0deg); }
-}
-@keyframes cut-sig-cover-2 {
-  0% { transform: translate(6rpx, 12rpx); }
-  20%, 68% { transform: translate(124rpx, 12rpx); }
-  84% { transform: translate(6rpx, -26rpx) rotate(-1deg); }
-  100% { transform: translate(-124rpx, -8rpx) rotate(0deg); }
-}
-@keyframes cut-sig-cover-1 {
-  0% { transform: translate(6rpx, 15rpx); }
-  20%, 68% { transform: translate(126rpx, 15rpx); }
-  84% { transform: translate(10rpx, -20rpx) rotate(0deg); }
-  100% { transform: translate(-122rpx, -4rpx) rotate(0deg); }
-}
-@keyframes cut-sig-cover-0 {
-  0% { transform: translate(6rpx, 18rpx); }
-  20%, 68% { transform: translate(126rpx, 18rpx); }
-  84% { transform: translate(14rpx, -14rpx) rotate(0deg); }
-  100% { transform: translate(-122rpx, 0) rotate(0deg); }
-}
-@keyframes sig-z3 { 0%, 76% { z-index: 4; } 77%, 100% { z-index: 14; } }
-@keyframes sig-z2 { 0%, 76% { z-index: 3; } 77%, 100% { z-index: 13; } }
-@keyframes sig-z1 { 0%, 76% { z-index: 2; } 77%, 100% { z-index: 12; } }
-@keyframes sig-z0 { 0%, 76% { z-index: 1; } 77%, 100% { z-index: 11; } }
 
 .pair {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20rpx;
   margin-top: 12rpx;
 }
 
 .pair .btn-secondary,
 .pair .btn-primary {
-  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 88rpx;
+  box-sizing: border-box;
+  padding: 0 24rpx;
 }
 
 .offline {

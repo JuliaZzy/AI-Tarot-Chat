@@ -1,5 +1,7 @@
 """Short polling requests keep AI operations within mini-app network timeouts."""
 import asyncio
+import json
+import time
 import uuid
 from typing import Literal
 
@@ -14,6 +16,41 @@ from app.domain.errors import AppError
 from app.schemas.api import ReadingCompatIn, ReadingIn, RecommendIn, ResumeIn
 
 router = APIRouter(prefix='/client-jobs', tags=['client-jobs'])
+
+
+async def _stream_follow(user, session_id, payload: ReadingIn, db, key: str, store):
+    partial = ""
+    resets = 0
+    reading_id = None
+    last = 0.0
+
+    async def publish(force=False):
+        nonlocal last
+        now = time.monotonic()
+        if not force and now - last < 0.12:
+            return
+        last = now
+        await store.set_json(key, {"status": "pending", "partial": partial, "reset": resets}, 600)
+
+    async for event in readings.follow_events(user, session_id, payload.question, payload.draw_id, db):
+        name = event["event"]
+        data = json.loads(event["data"] or "{}")
+        if name == "token":
+            partial += data.get("t") or ""
+            await publish()
+        elif name == "reset":
+            partial = ""
+            resets += 1
+            await publish(True)
+        elif name == "replace":
+            partial = data.get("t") or ""
+            await publish(True)
+        elif name == "meta" and data.get("reading_id"):
+            reading_id = data["reading_id"]
+        elif name == "error":
+            raise HTTPException(503, data.get("message") or "解读失败，可重试")
+    await publish(True)
+    return {"content": partial, "session_id": str(session_id), "reading_id": reading_id}
 
 
 class JobIn(BaseModel):
@@ -53,7 +90,7 @@ async def start_job(body: JobIn, user: User = Depends(limited_user)):
                 elif body.operation == 'reading':
                     value = await readings.read_saved(payload, owner, db)
                 else:
-                    value = await readings.follow_up(body.resource_id, payload, owner, db)
+                    value = await _stream_follow(owner, body.resource_id, payload, db, key, runtime.store)
                 result = {'status': 'done', 'result': value}
         except HTTPException as error:
             result = {'status': 'error', 'code': error.status_code, 'detail': error.detail}

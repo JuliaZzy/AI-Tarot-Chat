@@ -1,0 +1,167 @@
+.page {
+  min-height: 100vh;
+  padding: 8rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.lead,
+.muted {
+  color: #c1c8c5;
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.card {
+  background: #181d1c;
+  border: 1px solid rgba(65, 72, 70, 0.8);
+  border-radius: 8rpx;
+  padding: 22rpx 24rpx;
+}
+
+.muted {
+  color: #8b9290;
+  font-size: 22rpx;
+  line-height: 34rpx;
+}
+
+.deck-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.deck-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  padding: 18rpx 16rpx 18rpx 18rpx;
+  background: #181d1c;
+  border-radius: 22rpx;
+  border: 2rpx solid rgba(233, 193, 118, 0.42);
+  box-shadow:
+    inset 0 0 0 8rpx rgba(15, 20, 19, 0.92),
+    inset 0 0 0 10rpx rgba(173, 205, 198, 0.28);
+  box-sizing: border-box;
+  transition: transform 360ms cubic-bezier(0.4, 0, 0.15, 1);
+}
+
+.deck-card.on {
+  border-color: rgba(233, 193, 118, 0.85);
+  background: #1c2118;
+}
+
+.deck-card.held {
+  transform: scale(0.985);
+}
+
+.plate {
+  position: relative;
+  width: 148rpx;
+  flex-shrink: 0;
+  padding: 12rpx;
+  box-sizing: border-box;
+  background: #121716;
+  border-radius: 14rpx;
+  border: 2rpx solid rgba(233, 193, 118, 0.72);
+  box-shadow:
+    inset 0 0 0 5rpx #121716,
+    inset 0 0 0 7rpx rgba(233, 193, 118, 0.42);
+}
+
+.corn {
+  position: absolute;
+  width: 18rpx;
+  height: 18rpx;
+  border-color: #e9c176;
+  border-style: solid;
+  border-width: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.corn.tl { top: 8rpx; left: 8rpx; border-top-width: 2rpx; border-left-width: 2rpx; }
+.corn.tr { top: 8rpx; right: 8rpx; border-top-width: 2rpx; border-right-width: 2rpx; }
+.corn.bl { bottom: 8rpx; left: 8rpx; border-bottom-width: 2rpx; border-left-width: 2rpx; }
+.corn.br { bottom: 8rpx; right: 8rpx; border-bottom-width: 2rpx; border-right-width: 2rpx; }
+
+.corn.sm {
+  width: 12rpx;
+  height: 12rpx;
+}
+
+.corn.sm.tl { top: 5rpx; left: 5rpx; }
+.corn.sm.tr { top: 5rpx; right: 5rpx; }
+.corn.sm.bl { bottom: 5rpx; left: 5rpx; }
+.corn.sm.br { bottom: 5rpx; right: 5rpx; }
+
+.deck-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.deck-name {
+  color: #e9c176;
+  font-size: 40rpx;
+  line-height: 52rpx;
+  font-weight: 600;
+}
+
+.deck-en,
+.deck-meta,
+.check-label {
+  color: #8b9290;
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+
+.check {
+  width: 108rpx;
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  margin: 6rpx 0;
+  padding-left: 8rpx;
+  border-left: 1px solid rgba(233, 193, 118, 0.22);
+  box-sizing: border-box;
+}
+
+.check-box {
+  width: 52rpx;
+  height: 70rpx;
+  border-radius: 8rpx;
+  border: 2rpx solid rgba(233, 193, 118, 0.72);
+  box-shadow:
+    inset 0 0 0 4rpx #121716,
+    inset 0 0 0 6rpx rgba(233, 193, 118, 0.38);
+  background: #121716;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.check.on .check-box {
+  background: rgba(233, 193, 118, 0.16);
+}
+
+.check.on .check-label {
+  color: #e9c176;
+}
+
+.tick {
+  color: #e9c176;
+  font-size: 30rpx;
+  line-height: 1;
+  font-weight: 700;
+}

@@ -25,6 +25,7 @@
 }
 
 .mantra {
+  position: relative;
   flex: 1;
   margin-top: 12rpx;
   padding: 64rpx 40rpx;
@@ -40,15 +41,59 @@
   box-sizing: border-box;
 }
 
-.mark {
-  color: #e9c176;
-  font-size: 28rpx;
-  line-height: 1;
-  letter-spacing: 4rpx;
+.ask {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 48rpx;
 }
 
-.mantra-text,
-.mantra-edit {
+.ask.place {
+  position: absolute;
+  left: 40rpx;
+  right: 40rpx;
+  width: auto;
+  top: 38.2%;
+  transform: translateY(-50%);
+}
+
+.ask.hold {
+  visibility: hidden;
+}
+
+.aside {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20rpx;
+  padding: 14rpx 0;
+  box-sizing: content-box;
+}
+
+.mark {
+  color: #e9c176;
+  font-size: 32rpx;
+  line-height: 48rpx;
+  letter-spacing: 2rpx;
+  font-weight: 600;
+}
+
+.status {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+}
+
+.dots {
+  width: 108rpx;
+  text-align: left;
+  letter-spacing: 1rpx;
+}
+
+.mantra-text {
   color: #f3dcaf;
   font-size: 44rpx;
   line-height: 64rpx;
@@ -59,13 +104,6 @@
   animation: rise-in 0.7s ease;
 }
 
-.mantra-edit {
-  width: 100%;
-  min-height: 128rpx;
-  text-align: center;
-  background: transparent;
-}
-
 .breath {
   width: 144rpx;
   height: 144rpx;
@@ -73,14 +111,6 @@
   border: 1px solid rgba(233, 193, 118, 0.55);
   background: radial-gradient(circle, rgba(233, 193, 118, 0.28), rgba(233, 193, 118, 0.02) 70%);
   animation: breath 3.2s ease-in-out infinite;
-}
-
-.count-hint,
-.rephrase {
-  color: #adcdc6;
-  font-size: 24rpx;
-  line-height: 36rpx;
-  letter-spacing: 2rpx;
 }
 
 .grow {

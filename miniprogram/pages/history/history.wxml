@@ -1,6 +1,7 @@
 <view class="page">
-  <view class="tab-stage" style="{{tabShift}}">
   <nav-bar title="旧录" />
+  <view class="tab-stage" style="{{tabShift}}">
+  <view class="stage-main">
   <view wx:if="{{loading}}" class="empty">
     <ritual-wait label="正在翻开旧录" />
   </view>
@@ -10,6 +11,7 @@
       <text class="question">“{{item.question}}”</text>
       <text class="brief">{{item.when}} · {{item.spread_name}} · {{item.brief}}</text>
     </view>
+  </view>
   </view>
   </view>
   <tab-bar current="archive" />

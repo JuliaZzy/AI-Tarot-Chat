@@ -79,6 +79,46 @@ async function post(path, payload = {}) {
   throw new Error('等待结果超时，请稍后查看历史记录')
 }
 
+function followStream(sessionId, payload, onEvent) {
+  let stopped = false
+  const done = (async () => {
+    const created = await request('POST', '/client-jobs', {
+      operation: 'followup',
+      resource_id: sessionId,
+      payload: payload || {},
+    })
+    let seen = ''
+    let resets = 0
+    const deadline = Date.now() + 230000
+    while (!stopped && Date.now() < deadline) {
+      const state = await request('GET', `/client-jobs/${created.job_id}`)
+      if (stopped) throw new Error('已取消')
+      const reset = state.reset || 0
+      if (reset !== resets) {
+        resets = reset
+        seen = ''
+        onEvent({ type: 'text', text: '' })
+      }
+      const text = state.status === 'done'
+        ? (state.result?.content || '')
+        : (state.partial || '')
+      if (text !== seen) {
+        seen = text
+        onEvent({ type: 'text', text })
+      }
+      if (state.status === 'done') return state.result
+      if (state.status === 'error') throw new Error(state.detail || '请求失败，请重试')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
+    if (stopped) throw new Error('已取消')
+    throw new Error('等待结果超时，请稍后查看历史记录')
+  })()
+  return {
+    done,
+    cancel() { stopped = true },
+  }
+}
+
 export function fail(message) {
   const text = message || '出错了'
   if (text.length > 18) dialog.present({ title: '提示', content: text })
@@ -97,7 +137,7 @@ export function media(path) {
   return url
 }
 
-export default { baseUrl, login, fail, media,
+export default { baseUrl, login, fail, media, followStream,
   get: (url, data) => request('GET', url, data),
   post,
 }

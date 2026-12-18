@@ -117,6 +117,10 @@ async def _stream(
         ):
             if mode == "custom" and isinstance(payload, dict) and payload.get("type") == "token":
                 yield {"event": "token", "data": json.dumps({"t": payload.get("t", "")}, ensure_ascii=False)}
+            elif mode == "custom" and isinstance(payload, dict) and payload.get("type") == "reset":
+                yield {"event": "reset", "data": "{}"}
+            elif mode == "custom" and isinstance(payload, dict) and payload.get("type") == "replace":
+                yield {"event": "replace", "data": json.dumps({"t": payload.get("t", "")}, ensure_ascii=False)}
             elif mode == "updates" and isinstance(payload, dict):
                 generated = payload.get("generate") or payload.get("crisis_reply") or {}
                 if generated.get("answer"):
@@ -181,6 +185,16 @@ async def read_draw(
     if not body.stream:
         return await _json_reading(user, session_id, question, body.draw_id)
     return EventSourceResponse(_stream(user, session_id, question, body.draw_id))
+
+
+async def follow_events(user: User, session_id: uuid.UUID, question: str, draw_id: uuid.UUID | None, db: AsyncSession):
+    if await get_session(db, session_id, user.id) is None:
+        raise HTTPException(404, "会话不存在")
+    question = question.strip()
+    if not question:
+        raise HTTPException(400, "请输入问题")
+    async for event in _stream(user, session_id, question, draw_id, follow=True):
+        yield event
 
 
 @router.post("/sessions/{session_id}/followups")

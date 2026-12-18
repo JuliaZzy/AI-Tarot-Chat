@@ -30,7 +30,7 @@
             <card-back />
           </view>
           <view class="flip-face front">
-            <card-face :src="(sigFlipped ? significator.image : '')" :name="(sigFlipped ? significator.name : '')" :reversed="(significator.orientation === 'reversed')" />
+            <card-face :src="(significator.image)" :name="(sigFlipped ? significator.name : '')" :reversed="(significator.orientation === 'reversed')" />
           </view>
         </view>
       </view>
@@ -49,7 +49,7 @@
               <card-back />
             </view>
             <view class="flip-face front">
-              <card-face :src="(item.flipped ? item.card.image : '')" :name="(item.flipped ? item.card.name : '')" :kicker="(item.flipped ? item.card.label : '')" :reversed="(item.card.orientation === 'reversed')" />
+              <card-face :src="(item.card.image)" :name="(item.flipped ? item.card.name : '')" :kicker="(item.flipped ? item.card.label : '')" :reversed="(item.card.orientation === 'reversed')" />
             </view>
           </view>
           <view v-else :class="&quot;empty &quot; + (item.state)">
@@ -64,7 +64,7 @@
         <text :class="&quot;slot-sub &quot; + (item.card ? (item.named ? 'named' : 'unnamed') : 'dim')">{{item.card && item.named ? item.card.name + ' · ' + (item.card.orientation === 'reversed' ? '逆位' : '正位') : '等待揭晓'}}</text>
       </view>
     </view>
-    <button v-if="gather" :class="&quot;interpret-pill &quot; + (pillOn ? 'show' : '')" :style="(pillStyle)" hover-class="pressed" :disabled="(!pillOn || busy)" @tap="interpret">查看牌面解析</button>
+    <button v-if="gather" :class="&quot;interpret-pill &quot; + (pillOn ? 'show' : '')" :style="(pillStyle)" hover-class="pressed" :disabled="(!pillOn || busy)" @tap="interpret"><text class="interpret-pill-text">查看牌面解析</text></button>
     </view>
     </view>
 
@@ -77,7 +77,7 @@
               <card-back />
             </view>
             <view class="flip-face front">
-              <card-face :src="(item.flipped ? item.card.image : '')" :name="(item.flipped ? item.card.name : '')" :kicker="(item.flipped ? item.card.label : '')" :reversed="(item.card.orientation === 'reversed')" />
+              <card-face :src="(item.card.image)" :name="(item.flipped ? item.card.name : '')" :kicker="(item.flipped ? item.card.label : '')" :reversed="(item.card.orientation === 'reversed')" />
             </view>
           </view>
           <view v-else :class="&quot;empty &quot; + (item.state)">
@@ -97,7 +97,7 @@
     </view>
     </view>
 
-    <view :class="&quot;table-bed &quot; + (revealing ? 'fade' : '')">
+    <view :class="&quot;table-bed &quot; + (revealing ? 'fade' : '') + &quot; &quot; + (complete ? 'cleared' : '')">
       <table-stage>
         <view v-if="mode === 'online' &amp;&amp; !complete" class="scatter">
           <view v-for="(item, index) in tableCards" :key="item.n" :id="&quot;table-card-&quot; + (item.n)" :class="&quot;table-card &quot; + (item.taken ? 'taken' : '') + &quot; &quot; + (item.lift ? 'lift' : '')" :style="&quot;left:&quot; + (item.left) + &quot;%;top:&quot; + (item.top) + &quot;%;z-index:&quot; + (item.z) + &quot;;&quot;" :data-n="(item.n)" @tap="onTableCard">
@@ -166,10 +166,10 @@
       <button class="btn-primary block confirm" hover-class="pressed" @tap="confirmCard">{{confirmText}}</button>
     </view>
   </view>
-  <view v-for="(item, index) in flyers" :key="item.id" :class="&quot;flyer &quot; + (item.move ? 'move' : '')" :style="&quot;left:&quot; + (item.left) + &quot;px;top:&quot; + (item.top) + &quot;px;width:&quot; + (item.width) + &quot;px;height:&quot; + (item.height) + &quot;px;transform:rotate(&quot; + (item.rotate) + &quot;deg);&quot;">
+  <view v-for="(item, index) in flyers" :key="item.id" :class="&quot;flyer &quot; + (item.move ? 'move' : '')" :data-id="(item.id)" @transitionend="onFlyerEnd" :style="&quot;left:&quot; + (item.left) + &quot;px;top:&quot; + (item.top) + &quot;px;width:&quot; + (item.width) + &quot;px;height:&quot; + (item.height) + &quot;px;transform:translate3d(&quot; + (item.dx) + &quot;px,&quot; + (item.dy) + &quot;px,0) rotate(&quot; + (item.rotate) + &quot;deg) scale(&quot; + (item.scaleX) + &quot;,&quot; + (item.scaleY) + &quot;);&quot;">
     <card-back />
   </view>
-  <ritual-wait v-if="waitLabel" cover :label="(waitLabel)" />
+  <ritual-wait v-if="waitLabel" cover :cycle="(waitLabel === '正在解读')" :label="(waitLabel)" />
   <veil />
 </view>
 
@@ -182,6 +182,7 @@ import C2 from '../../components/card-face/card-face.vue'
 import C3 from '../../components/card-back/card-back.vue'
 import C4 from '../../components/ritual-wait/ritual-wait.vue'
 import C5 from '../../components/veil/veil.vue'
+import navigation from "../../utils/navigation"
 import api from "../../utils/api"
 import cache from "../../utils/cache"
 import dialog from "../../utils/dialog"
@@ -345,11 +346,13 @@ const definition = definePage({
     this.bootstrap()
   },
   onUnload() {
+    this._left = true
     if (this._searchTimer) clearTimeout(this._searchTimer)
     if (this._fanTimer) clearTimeout(this._fanTimer)
     if (this._sheetTimer) clearTimeout(this._sheetTimer)
     if (this._numberTimer) clearTimeout(this._numberTimer)
     ;(this._flipTimers || []).forEach((timer) => clearTimeout(timer))
+    this._flyerDone = new Map()
     this._modeToken = -1
   },
   noop() {},
@@ -380,7 +383,7 @@ const definition = definePage({
     })
     this._drawToken = offline ? "" : ritual.drawToken || ""
     if (!offline && ritual.significator && ritual.significator.image) {
-      localize(ritual.significator.image).catch(() => {})
+      this.warmFace(ritual.significator.image)
     }
     const cached = cache.peek("spreads")
     let shown = !!(cached && this.applySpread(cached, ritual))
@@ -571,6 +574,7 @@ const definition = definePage({
     this._landed = 0
     this._revealCards = null
     this._flyers = []
+    this._flyerDone = new Map()
     this._tableCards = null
     this._drawToken = this.data.drawToken || ""
   },
@@ -617,7 +621,11 @@ const definition = definePage({
       ritual.drawToken = this._drawToken || ""
       getApp().globalData.ritual = ritual
       this.setData({ drawToken: this._drawToken || "" })
-      if (data.state === "picked") this._revealCards = data.cards || []
+      if (data.state === "picked") {
+        this._revealCards = data.cards || []
+        // Start decoding while the last selected card is still travelling.
+        this._revealCards.forEach((card) => this.warmFace(deck.face(card.card_id)))
+      }
       this._pickState = this._pickState || new Map()
       this._pickState.set(number, "ok")
       if (this._landedWait && this._landedWait.has(number)) this.fillSlot(slotIndex)
@@ -627,6 +635,7 @@ const definition = definePage({
       this._pickState = this._pickState || new Map()
       this._pickState.set(number, "fail")
       const id = `${number}-${slotIndex}`
+      this._flyerDone.delete(id)
       this._flyers = (this._flyers || []).filter((item) => item.id !== id)
       const base = this._tableCards || this.data.tableCards
       this._tableCards = base.map((item) => (item.n === number ? { ...item, taken: false, lift: false } : item))
@@ -647,7 +656,8 @@ const definition = definePage({
     this.fillSlot(slotIndex)
   },
   fillSlot(slotIndex) {
-    if (this.data.revealing) return
+    if (this.data.revealing || this.data.slots[slotIndex].card) return
+    this._flyers = (this._flyers || []).filter((item) => item.slotIndex !== slotIndex)
     const slots = this.data.slots.map((slot, index) => {
       if (index !== slotIndex || slot.card) return slot
       return {
@@ -660,7 +670,8 @@ const definition = definePage({
       }
     })
     this._landed = (this._landed || 0) + 1
-    this.commitSlots(slots, { holdComplete: true })
+    // Swap the landed flyer and the slot back in the same render.
+    this.commitSlots(slots, { holdComplete: true, flyers: this._flyers })
     if (this._revealCards && this._landed >= this._slotMap.size) {
       const cards = this._revealCards
       this._revealCards = null
@@ -670,15 +681,20 @@ const definition = definePage({
   launchFlyer(number, slotIndex, done) {
     const source = (this.data.tableCards || []).find((item) => item.n === number)
     const id = `${number}-${slotIndex}`
+    let finished = false
     const finish = () => {
-      this._flyers = (this._flyers || []).filter((item) => item.id !== id)
-      this.setData({ flyers: this._flyers })
+      if (finished || this._left || this._flyerDone.get(id) !== finish) return
+      finished = true
+      this._flyerDone.delete(id)
+      // Keep the back visible until the pick response can fill its slot.
       done()
     }
+    this._flyerDone.set(id, finish)
     const query = uni.createSelectorQuery().in(this)
     query.select(`#table-card-${number}`).boundingClientRect()
     query.select(`#online-slot-${slotIndex}`).boundingClientRect()
     query.exec((rects) => {
+      if (this._left || this._flyerDone.get(id) !== finish) return
       const src = rects && rects[0]
       const dst = rects && rects[1]
       if (!src || !dst || !src.width || !dst.width) {
@@ -688,25 +704,52 @@ const definition = definePage({
       const rotate = source ? source.rotate : 0
       const flyer = {
         id,
+        slotIndex,
         move: false,
         left: src.left,
         top: src.top,
         width: src.width,
         height: src.height,
         rotate,
+        dx: 0,
+        dy: 0,
+        scaleX: 1,
+        scaleY: 1,
       }
       this._flyers = (this._flyers || []).concat(flyer)
-      this.setData({ flyers: this._flyers })
-      this.later(48, () => {
-        this._flyers = (this._flyers || []).map((item) =>
-          item.id === id
-            ? { ...item, move: true, left: dst.left, top: dst.top, width: dst.width, height: dst.height, rotate: 0 }
-            : item
-        )
-        this.setData({ flyers: this._flyers })
+      this.setData({ flyers: this._flyers }, () => {
+        this.later(32, () => {
+          if (this._left || this._flyerDone.get(id) !== finish) return
+          this._flyers = (this._flyers || []).map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  move: true,
+                  dx: dst.left + dst.width / 2 - src.left - src.width / 2,
+                  dy: dst.top + dst.height / 2 - src.top - src.height / 2,
+                  scaleX: dst.width / src.width,
+                  scaleY: dst.height / src.height,
+                  rotate: 0,
+                }
+              : item
+          )
+          this.setData({ flyers: this._flyers }, () => {
+            // Fallback for runtimes that omit transitionend, measured from movement.
+            this.later(900, finish)
+          })
+        })
       })
-      this.later(900, finish)
     })
+  },
+  onFlyerEnd(e) {
+    const done = this._flyerDone.get(e.currentTarget.dataset.id)
+    if (done) done()
+  },
+  warmFace(src) {
+    localize(src).then((path) => {
+      if (this._left || !uni.getImageInfo) return
+      uni.getImageInfo({ src: path, success() {}, fail() {} })
+    }).catch(() => {})
   },
   revealAll(cards) {
     const slots = this.data.slots.map((slot, index) => {
@@ -732,8 +775,7 @@ const definition = definePage({
     this.gatherThenFlip()
   },
   gatherThenFlip() {
-    this.setData({ revealing: true, sealed: true })
-    this.later(640, () => this.pinDrawn())
+    this.pinDrawn()
   },
   windowSize() {
     const info = uni.getSystemInfoSync()
@@ -741,14 +783,21 @@ const definition = definePage({
   },
   pinDrawn() {
     this.setData({
+      revealing: true,
+      sealed: true,
       gather: true,
       gatherMove: true,
       pillOn: false,
       scrollPad: 0,
       pillStyle: "",
       gatherStyle: "transform:none;",
+    }, () => {
+      // Long spreads can scroll while picking. Return before removing the table,
+      // so the browser never has to clamp a now-out-of-range scroll position.
+      uni.pageScrollTo({ scrollTop: 0, duration: 1200 })
+      // Turn while the cards are still enlarging and the table is fading.
+      this.later(650, () => this.playFlipAll())
     })
-    this.later(1100, () => this.playFlipAll())
   },
   playFlipAll() {
     const token = (this._flipAllToken || 0) + 1
@@ -761,7 +810,7 @@ const definition = definePage({
       extra.sigTurning = true
     }
     this.setData(extra)
-    this.later(1120, () => {
+    this.later(1350, () => {
       if (!alive()) return
       const named = this.data.slots.map((slot) =>
         slot.card ? { ...slot, flipped: true, named: true, turning: false } : slot
@@ -771,10 +820,7 @@ const definition = definePage({
         complete: true,
         sigTurning: false,
         sigNamed: !!this.data.significator,
-      })
-      this.later(160, () => {
-        if (!alive()) return
-        this.setData({ pillOn: true })
+        pillOn: true,
       })
     })
   },
@@ -1044,7 +1090,7 @@ const definition = definePage({
         followups: [],
         cards: readingCards(this.data.slots, this.data.significator),
       }
-      uni.navigateTo({ url: "/pages/reading/reading" })
+      navigation.open({ url: "/pages/reading/reading" })
     } catch (error) {
       api.fail(error.message)
     } finally {
@@ -1077,15 +1123,17 @@ export default definition
 .table-bed {
   position: relative;
   margin: -36rpx -168rpx 0;
-  transition: opacity 680ms ease;
+  transition: opacity 900ms ease, transform 1200ms cubic-bezier(0.22, 0.8, 0.2, 1);
 }
 
 .table-bed.fade {
   opacity: 0;
   pointer-events: none;
-  height: 0;
-  margin: 0;
-  overflow: hidden;
+  transform: translate3d(0, 16rpx, 0) scale(0.98);
+}
+
+.table-bed.cleared {
+  display: none;
 }
 
 .flow.revealing .mode {
@@ -1257,38 +1305,55 @@ export default definition
   overflow: visible;
 }
 
-.online-drawn.gather,
-.online-drawn.gather.move {
+.online-drawn {
   position: relative;
   z-index: 6;
-  transform: none !important;
+}
+
+/* Keep full-size card geometry stable; only its visual scale changes. */
+.online-drawn .slot-face {
+  width: 100%;
+  margin-bottom: -75%;
+  transform: scale(0.5);
+  transform-origin: 50% 0;
+  transition: transform 1200ms cubic-bezier(0.22, 0.8, 0.2, 1), margin-bottom 1200ms cubic-bezier(0.22, 0.8, 0.2, 1);
 }
 
 .online-drawn.gather .slot-face {
-  width: 100%;
-  transition: width 1100ms cubic-bezier(0.22, 0.8, 0.2, 1);
+  margin-bottom: 0;
+  transform: scale(1);
+  will-change: transform;
 }
 
 .interpret-pill {
   position: relative;
   z-index: 3;
   display: flex;
+  align-items: center;
+  justify-content: center;
   width: max-content;
   max-width: 86%;
-  margin-left: auto;
-  margin-right: auto;
-  margin-top: 20rpx;
-  padding: 22rpx 56rpx;
+  height: 88rpx;
+  margin: 20rpx auto 0;
+  padding: 0 64rpx;
+  box-sizing: border-box;
   border-radius: 999rpx;
   background: #e9c176;
   color: #412d00;
   font-size: 28rpx;
   font-weight: 600;
-  line-height: 44rpx;
+  line-height: 88rpx;
+  text-align: center;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   transition: opacity 520ms ease;
+}
+
+.interpret-pill-text {
+  display: block;
+  line-height: 88rpx;
+  text-align: center;
 }
 
 .interpret-pill.show {
@@ -1385,13 +1450,21 @@ export default definition
 .flip {
   position: relative;
   width: 100%;
+  transform: rotateY(0deg);
+  transform-style: preserve-3d;
+  transition: transform 1350ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.flip.flipped {
+  transform: rotateY(-180deg);
+}
+
+.flip.turning {
+  will-change: transform;
 }
 
 .flip-face {
   width: 100%;
-}
-
-.flip.turning .flip-face {
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
@@ -1402,42 +1475,7 @@ export default definition
   right: 0;
   bottom: 0;
   left: 0;
-  opacity: 0;
   transform: rotateY(180deg);
-}
-
-.flip.flipped:not(.turning) .flip-face.back {
-  opacity: 0;
-}
-
-.flip.flipped:not(.turning) .flip-face.front {
-  opacity: 1;
-  transform: none;
-  -webkit-backface-visibility: visible;
-  backface-visibility: visible;
-  z-index: 1;
-}
-
-.flip.turning .flip-face.back {
-  animation: turn-back 1100ms cubic-bezier(0.45, 0.05, 0.2, 1) forwards;
-}
-
-.flip.turning .flip-face.front {
-  animation: turn-front 1100ms cubic-bezier(0.45, 0.05, 0.2, 1) forwards;
-}
-
-@keyframes turn-back {
-  0% { transform: rotateY(0deg); opacity: 1; }
-  49% { transform: rotateY(-88deg); opacity: 1; }
-  50% { transform: rotateY(-90deg); opacity: 0; }
-  100% { transform: rotateY(-180deg); opacity: 0; }
-}
-
-@keyframes turn-front {
-  0% { transform: rotateY(180deg); opacity: 0; }
-  50% { transform: rotateY(90deg); opacity: 0; }
-  51% { transform: rotateY(86deg); opacity: 1; }
-  100% { transform: rotateY(0deg); opacity: 1; }
 }
 
 .flip.landing {
@@ -1447,11 +1485,11 @@ export default definition
 @keyframes land-in {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: rotateY(-180deg) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: rotateY(-180deg) scale(1);
   }
 }
 
@@ -1767,7 +1805,7 @@ export default definition
   filter: drop-shadow(0 8rpx 10rpx rgba(0, 0, 0, 0.45));
 }
 
-.table-card.lift .table-card-spin {
+.table-card.lift:not(.taken) .table-card-spin {
   animation: card-glow 480ms ease-in-out infinite alternate;
 }
 
@@ -1784,12 +1822,8 @@ export default definition
 }
 
 .flyer.move {
-  transition:
-    left 860ms cubic-bezier(0.4, 0, 0.15, 1),
-    top 860ms cubic-bezier(0.4, 0, 0.15, 1),
-    width 860ms cubic-bezier(0.4, 0, 0.15, 1),
-    height 860ms cubic-bezier(0.4, 0, 0.15, 1),
-    transform 860ms cubic-bezier(0.4, 0, 0.15, 1);
+  will-change: transform;
+  transition: transform 860ms cubic-bezier(0.4, 0, 0.15, 1);
 }
 
 .sheet-mask {
@@ -2027,7 +2061,10 @@ export default definition
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .flip,
   .flip-face,
+  .online-drawn .slot-face,
+  .table-bed,
   .deck-card,
   .ritual,
   .empty.next,
@@ -2045,14 +2082,6 @@ export default definition
     transition: none !important;
   }
 
-  .flip.flipped .flip-face.back {
-    opacity: 0 !important;
-  }
-
-  .flip.flipped .flip-face.front {
-    opacity: 1 !important;
-    transform: none !important;
-  }
 }
 
 </style>

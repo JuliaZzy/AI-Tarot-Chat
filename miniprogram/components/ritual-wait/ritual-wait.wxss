@@ -76,6 +76,14 @@
   text-align: center;
 }
 
+.line {
+  transition: opacity 480ms ease;
+}
+
+.line.out {
+  opacity: 0;
+}
+
 .compact .label {
   font-size: 26rpx;
   line-height: 36rpx;
@@ -103,6 +111,10 @@
   .halo,
   .cover {
     animation: none !important;
+  }
+
+  .line {
+    transition: none;
   }
 
   .halo {

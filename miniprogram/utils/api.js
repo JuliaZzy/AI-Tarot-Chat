@@ -279,6 +279,49 @@ function post(url, data) {
   return request("POST", "/client-jobs", body).then((created) => poll(created.job_id))
 }
 
+function followStream(sessionId, payload, onEvent) {
+  let stopped = false
+  const done = request("POST", "/client-jobs", {
+    operation: "followup",
+    resource_id: sessionId,
+    payload: payload || {},
+  }).then((created) => {
+    let seen = ""
+    let resets = 0
+    const deadline = Date.now() + 230000
+    function tick() {
+      if (stopped) return Promise.reject(new Error("已取消"))
+      if (Date.now() >= deadline) return Promise.reject(new Error("等待结果超时，请稍后查看历史记录"))
+      return request("GET", `/client-jobs/${created.job_id}`).then((state) => {
+        if (stopped) return Promise.reject(new Error("已取消"))
+        const reset = state.reset || 0
+        if (reset !== resets) {
+          resets = reset
+          seen = ""
+          onEvent({ type: "text", text: "" })
+        }
+        const text = state.status === "done"
+          ? ((state.result && state.result.content) || "")
+          : (state.partial || "")
+        if (text !== seen) {
+          seen = text
+          onEvent({ type: "text", text })
+        }
+        if (state.status === "done") return state.result
+        if (state.status === "error") throw new Error(typeof state.detail === "string" ? state.detail : "请求失败，请重试")
+        return wait(300).then(tick)
+      })
+    }
+    return tick()
+  })
+  return {
+    done,
+    cancel() {
+      stopped = true
+    },
+  }
+}
+
 function fail(message) {
   const text = message || "出错了"
   if (text.length > 18) {
@@ -312,6 +355,7 @@ module.exports = {
   login,
   get: (url, data) => request("GET", url, data),
   post,
+  followStream,
   fail,
   media,
   binary,

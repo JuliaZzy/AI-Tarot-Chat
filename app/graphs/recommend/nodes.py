@@ -77,7 +77,7 @@ def focus_line(state: dict) -> str:
     source = f"{question}；{extras[-1]}" if question and extras else (question or (extras[-1] if extras else ""))
     if not source:
         return "此刻最想问清的一件事"
-    if len(source) <= 20:
+    if len(source) <= 25:
         return source
     short = (state.get("intent") or {}).get("short_question") or ""
     short = " ".join(short.strip().strip("“”\"'「」").split())

@@ -7,43 +7,42 @@ const INTRO_LINES = [
   "吸气时记住这句话，呼气时把它交给牌。",
   "别追问结局。先让这句话在胸口停住。",
   "牌是一面镜子。你念出的这一句，会从镜子里走回来。",
-  "先停一停，慢慢吸一口气。你想问的，就是下面这一句。",
+  "先停一停，慢慢吸一口气。你想问的，就是这一句。",
   "不用急着想答案，只要记住这句话。",
-  "让肩膀松下来。接下来这句话，是你想问牌的事。",
+  "让肩膀松下来。这一句，是你想问牌的事。",
   "把今天的嘈杂先放一放，心里只留下这一句。",
 ]
 
 const OUTRO_LINES = [
-  "把这句话默念3遍，再把问题交出去。",
-  "与牌约定之前，先把这句话默念3遍。",
-  "星辰已经就位。你要做的，是把这句话默念3遍。",
-  "牌序已在暗中排好。默念3遍，然后交给牌。",
-  "牌已经在听了。把这句话默念3遍。",
-  "不必出声。在心里把这句话默念3遍。",
-  "心里的话放轻一点，默念3遍就好。",
-  "先深呼吸一次，再把这句话默念3遍。",
-  "问题交出去之前，默念3遍。",
-  "接下来交给牌。在那之前，默念3遍。",
+  "把问题轻轻放下，剩下的，交给牌。",
+  "与牌约定之前，先让心安静一会儿。",
+  "星辰已经就位，只等你把心事交出来。",
+  "牌序已在暗中排好，静静等你开口。",
+  "牌已经在听了，不必着急，慢慢来。",
+  "不必出声，心里想着就好，牌会听见。",
+  "心里的话放轻一点，牌自会读懂。",
+  "先深呼吸一次，让思绪慢慢沉下来。",
+  "问题交出去之前，再看一眼自己的心。",
+  "接下来交给牌，你只需要安心等待。",
+  "夜色正好，灯还亮着，牌会陪你把心事听完。",
+  "不用急着要答案，先让问题在心里站稳。",
+  "把此刻最想知道的事，轻轻放在牌面上。",
+  "你带着问题而来，牌带着回应而来。",
+  "闭上眼睛，想着它，再睁开眼，交给牌。",
 ]
 
-function pickLine(lines, lastIndex) {
-  let index = lastIndex
-  do {
-    index = Math.floor(Math.random() * lines.length)
-  } while (lines.length > 1 && index === lastIndex)
-  return index
+function pickLine(lines) {
+  return lines[Math.floor(Math.random() * lines.length)]
 }
 
 Page({
   data: {
     motion: "",
     focus: "",
-    draft: "",
-    editing: false,
     intro: "",
     outro: "",
+    dots: ".",
     settling: false,
-    shown: false,
     crisis: false,
     crisisMessage: "",
   },
@@ -59,54 +58,59 @@ Page({
     }
     const question = ritual.question.trim()
     const focus = (ritual.focus || question).trim()
-    const needsSummary = question.length > 20 && focus === question
+    const needsSummary = question.length > 25 && focus === question
     this.setData({
-      intro: INTRO_LINES[pickLine(INTRO_LINES, -1)],
-      outro: OUTRO_LINES[pickLine(OUTRO_LINES, -1)],
+      intro: pickLine(INTRO_LINES),
+      outro: pickLine(OUTRO_LINES),
       focus: needsSummary ? "" : focus,
       settling: needsSummary,
-      shown: !needsSummary,
       motion: "page-enter",
     })
-    if (needsSummary) this.settle(question)
+    if (needsSummary) {
+      this.startDots()
+      this.settle(question)
+    }
+  },
+  onUnload() {
+    this.stopDots()
+  },
+  startDots() {
+    this.stopDots()
+    let count = 1
+    this._dotTimer = setInterval(() => {
+      count = count >= 6 ? 1 : count + 1
+      this.setData({ dots: ".".repeat(count) })
+    }, 400)
+  },
+  stopDots() {
+    if (!this._dotTimer) return
+    clearInterval(this._dotTimer)
+    this._dotTimer = null
   },
   async settle(question) {
     try {
       const data = await api.post("/spreads/focus", { question })
       if (data.status === "crisis") {
+        this.stopDots()
         this.setData({
           crisis: true,
           crisisMessage: data.message || "先停在这里。塔罗在这个时候帮不上忙。",
           settling: false,
-          shown: false,
         })
         return
       }
       const focus = (data.focus || "").trim() || question
       const ritual = getApp().globalData.ritual || {}
       getApp().globalData.ritual = { ...ritual, focus }
-      this.setData({ focus, settling: false, shown: true })
+      this.stopDots()
+      this.setData({ focus, settling: false })
     } catch (error) {
-      this.setData({ focus: question, settling: false, shown: true })
+      this.stopDots()
+      this.setData({ focus: question, settling: false })
     }
-  },
-  onDraft(e) {
-    this.setData({ draft: e.detail.value })
-  },
-  toggleEdit() {
-    if (!this.data.shown || this.data.crisis) return
-    if (!this.data.editing) {
-      this.setData({ editing: true, draft: this.data.focus })
-      return
-    }
-    const next = (this.data.draft || "").trim() || this.data.focus
-    const ritual = getApp().globalData.ritual || {}
-    getApp().globalData.ritual = { ...ritual, focus: next }
-    this.setData({ editing: false, focus: next })
   },
   goDraw() {
-    if (this._gone || this.data.settling || this.data.crisis) return
-    if (this.data.editing) this.toggleEdit()
+    if (this._gone || this.data.settling || !this.data.focus || this.data.crisis) return
     this._gone = true
     wx.redirectTo({ url: "/pages/draw/draw" })
   },

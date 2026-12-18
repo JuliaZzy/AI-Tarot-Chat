@@ -1,80 +1,41 @@
 <view class="page">
-  <view class="tab-stage" style="{{tabShift}}">
   <nav-bar title="本命" />
+  <view class="tab-stage" style="{{tabShift}}">
+    <view class="stage-main">
 
-  <view class="section">
-    <text class="kicker">牌面</text>
-    <text class="lead">点开卡片，看这一套的全部牌面。右边的小牌框打勾，抽牌、自选和旧录就换成它。</text>
-    <view wx:if="{{!decks.length}}" class="card muted">牌面列表暂时打不开。</view>
-    <view wx:else class="deck-list">
-      <view
-        wx:for="{{decks}}"
-        wx:key="id"
-        class="deck-card {{item.id === deckId ? 'on' : ''}}"
-        data-id="{{item.id}}"
-        hover-class="held"
-        hover-stay-time="70"
-        bindtap="openDeck"
-      >
-        <view class="corn tl"></view>
-        <view class="corn tr"></view>
-        <view class="corn bl"></view>
-        <view class="corn br"></view>
-        <view class="plate">
-          <card-face src="{{item.preview}}" name="{{item.name}}" bare="{{true}}" />
-          <view class="corn sm tl"></view>
-          <view class="corn sm tr"></view>
-          <view class="corn sm bl"></view>
-          <view class="corn sm br"></view>
+    <view class="identity">
+      <text class="seeker mono">THE SEEKER</text>
+      <text class="lead">跨次占卜留下的长期记忆收在这里。一次会话沉静之后，才会写入。</text>
+    </view>
+
+    <view class="sheet">
+      <view class="row" hover-class="pressed" bindtap="openDecks">
+        <view class="row-copy">
+          <text class="row-title">牌面</text>
+          <text class="row-sub">{{deckLine}}</text>
         </view>
-        <view class="deck-copy">
-          <text class="deck-name serif">{{item.name}}</text>
-          <text class="deck-en">{{item.nameEn}}</text>
-          <text class="deck-meta mono">{{item.cards}} 张</text>
+        <text class="chev">›</text>
+      </view>
+      <view class="hair"></view>
+      <view class="row" hover-class="pressed" bindtap="openFacts">
+        <view class="row-copy">
+          <text class="row-title">记在心里的事</text>
+          <text class="row-sub">会带到下次占卜里的事实</text>
         </view>
-        <view
-          class="check {{item.id === deckId ? 'on' : ''}}"
-          data-id="{{item.id}}"
-          catchtap="chooseDeck"
-          hover-class="held"
-          hover-stay-time="70"
-        >
-          <view class="check-box">
-            <text wx:if="{{item.id === deckId}}" class="tick">✓</text>
-          </view>
-          <text class="check-label">{{item.id === deckId ? '使用中' : '选用'}}</text>
+        <text wx:if="{{factCount !== ''}}" class="count mono">{{factCount}}</text>
+        <text class="chev">›</text>
+      </view>
+      <view class="hair"></view>
+      <view class="row" hover-class="pressed" bindtap="openEpisodes">
+        <view class="row-copy">
+          <text class="row-title">过往会话</text>
+          <text class="row-sub">每次会话沉静后的摘要</text>
         </view>
+        <text wx:if="{{episodeCount !== ''}}" class="count mono">{{episodeCount}}</text>
+        <text class="chev">›</text>
       </view>
     </view>
-  </view>
-
-  <view wx:if="{{loading}}" class="empty">
-    <ritual-wait label="正在翻开本命" />
-  </view>
-  <block wx:else>
-    <view class="intro">
-      <text class="kicker mono">THE SEEKER</text>
-      <text class="lead">跨次占卜留下的长期记忆会收在这里。一次会话沉静之后，才会写入。</text>
     </view>
-
-    <view class="section">
-      <text class="kicker">记在心里的事</text>
-      <view wx:if="{{!facts.length}}" class="card muted">还没有整理出稳定的事实。</view>
-      <view wx:for="{{facts}}" wx:key="id" class="card">
-        <text class="kicker">{{item.category}}</text>
-        <text class="body">{{item.content}}</text>
-      </view>
-    </view>
-
-    <view class="section">
-      <text class="kicker">过往会话</text>
-      <view wx:if="{{!episodes.length}}" class="card muted">还没有跨次摘要。</view>
-      <view wx:for="{{episodes}}" wx:key="id" class="card">
-        <text class="when mono">{{item.when}}</text>
-        <text class="body">{{item.summary}}</text>
-      </view>
-    </view>
-  </block>
   </view>
   <tab-bar current="self" />
   <veil />

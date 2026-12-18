@@ -29,7 +29,7 @@
           </view>
           <view class="flip-face front">
             <card-face
-              src="{{sigFlipped ? significator.image : ''}}"
+              src="{{significator.image}}"
               name="{{sigFlipped ? significator.name : ''}}"
               reversed="{{significator.orientation === 'reversed'}}"
             />
@@ -52,7 +52,7 @@
             </view>
             <view class="flip-face front">
               <card-face
-                src="{{item.flipped ? item.card.image : ''}}"
+                src="{{item.card.image}}"
                 name="{{item.flipped ? item.card.name : ''}}"
                 kicker="{{item.flipped ? item.card.label : ''}}"
                 reversed="{{item.card.orientation === 'reversed'}}"
@@ -85,7 +85,7 @@
             </view>
             <view class="flip-face front">
               <card-face
-                src="{{item.flipped ? item.card.image : ''}}"
+                src="{{item.card.image}}"
                 name="{{item.flipped ? item.card.name : ''}}"
                 kicker="{{item.flipped ? item.card.label : ''}}"
                 reversed="{{item.card.orientation === 'reversed'}}"
@@ -109,7 +109,7 @@
     </view>
     </view>
 
-    <view class="table-bed {{revealing ? 'fade' : ''}}">
+    <view class="table-bed {{revealing ? 'fade' : ''}} {{complete ? 'cleared' : ''}}">
       <table-stage>
         <view wx:if="{{mode === 'online' && !complete}}" class="scatter">
           <view
@@ -223,10 +223,12 @@
     wx:for="{{flyers}}"
     wx:key="id"
     class="flyer {{item.move ? 'move' : ''}}"
-    style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px;transform:rotate({{item.rotate}}deg);"
+    data-id="{{item.id}}"
+    bindtransitionend="onFlyerEnd"
+    style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px;transform:translate3d({{item.dx}}px,{{item.dy}}px,0) rotate({{item.rotate}}deg) scale({{item.scaleX}},{{item.scaleY}});"
   >
     <card-back />
   </view>
-  <ritual-wait wx:if="{{waitLabel}}" cover label="{{waitLabel}}" />
+  <ritual-wait wx:if="{{waitLabel}}" cover cycle="{{waitLabel === '正在解读'}}" label="{{waitLabel}}" />
   <veil />
 </view>

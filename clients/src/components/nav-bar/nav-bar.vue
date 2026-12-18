@@ -1,14 +1,14 @@
 <!-- Generated from miniprogram/components/nav-bar/nav-bar; edit the source and run npm run sync. -->
 <template>
-<view class="bar" :style="&quot;padding-top: &quot; + (statusBar) + &quot;px; padding-right: &quot; + (padRight) + &quot;px&quot;">
-  <view class="row">
-    <template v-if="brand">
-      <view class="brand">
-        <text class="spark">✦</text>
-        <text class="brand-name serif">秘境塔罗</text>
-      </view>
-    </template>
-    <template v-else>
+<view :class="&quot;bar &quot; + (band === 'stage' ? 'stage' : '')" :style="(band === 'stage' ? 'top:' + chromeSpacer + 'px;' : 'padding-top:' + statusBar + 'px;')">
+  <view v-if="band !== 'stage'" class="mark-row" :style="&quot;height: &quot; + (markHeight) + &quot;px; margin-top: &quot; + (markTop) + &quot;px; padding-right: &quot; + (markPad) + &quot;px;&quot;">
+    <view class="brand">
+      <text class="spark">✦</text>
+      <text class="brand-name serif">阿塔小夜灯</text>
+    </view>
+  </view>
+  <view v-if="band !== 'chrome'" class="row" :style="&quot;margin-top: &quot; + (band === 'stage' ? 0 : rowGap) + &quot;px; padding-top: &quot; + (band === 'stage' ? rowGap : 0) + &quot;px; padding-right: &quot; + (band === 'stage' ? 0 : padRight) + &quot;px;&quot;">
+    <template v-if="!brand">
       <view v-if="showBack" class="icon" hover-class="pressed" @tap="onBack">‹</view>
       <view v-else class="icon ghost"></view>
       <text class="title serif">{{title}}</text>
@@ -16,7 +16,7 @@
     <view class="end">
       <view v-if="!brand &amp;&amp; showBookmark" class="icon" hover-class="pressed" @tap="onBookmark">☆</view>
       <text v-else-if="!brand &amp;&amp; rightText" class="count mono">{{rightText}}</text>
-      <view :class="&quot;icon speaker &quot; + (musicOn ? 'on' : '')" hover-class="pressed" @touchstart.stop="keepMusic" @tap.stop="onMusic">
+      <view :class="&quot;icon speaker &quot; + (musicOn ? 'on' : '')" hover-class="pressed" @touchend.stop="onMusic" @tap.stop="onMusic">
         <view class="horn">
           <view class="horn-base"></view>
           <view class="horn-cone"></view>
@@ -28,12 +28,13 @@
     </view>
   </view>
 </view>
-<view :style="&quot;height: &quot; + (spacer) + &quot;px&quot;"></view>
+<view v-if="band !== 'stage'" :style="&quot;height: &quot; + (band === 'chrome' ? chromeSpacer : spacer) + &quot;px&quot;"></view>
 
 </template>
 <script>
 import { defineComponent } from '../../platform/legacy'
 
+import navigation from "../../utils/navigation"
 import music from "../../utils/music"
 
 const definition = defineComponent({
@@ -44,10 +45,16 @@ const definition = defineComponent({
     backHome: { type: Boolean, value: false },
     showBookmark: { type: Boolean, value: false },
     rightText: { type: String, value: "" },
+    band: { type: String, value: "" },
   },
   data: {
     statusBar: 20,
-    spacer: 64,
+    markTop: 4,
+    markHeight: 32,
+    markPad: 16,
+    rowGap: 8,
+    spacer: 108,
+    chromeSpacer: 56,
     padRight: 16,
     musicOn: true,
   },
@@ -57,9 +64,28 @@ const definition = defineComponent({
       const statusBar = info.statusBarHeight || 20
       const menu = uni.getMenuButtonBoundingClientRect ? uni.getMenuButtonBoundingClientRect() : null
       const width = info.windowWidth || 375
-      let padRight = 16
-      if (menu && menu.left > 0 && menu.left < width) padRight = Math.max(16, width - menu.left + 8)
-      this.setData({ statusBar, spacer: statusBar + 44, padRight, musicOn: music.isOn() })
+      const side = Math.round(width * 40 / 750)
+      let markTop = 4
+      let markHeight = 32
+      let markPad = side
+      const rowGap = 8
+      if (menu && menu.height) {
+        markTop = Math.max(0, Math.round((menu.top || statusBar) - statusBar))
+        markHeight = Math.round(menu.height)
+        if (menu.left > 0 && menu.left < width) markPad = Math.max(side, Math.round(width - menu.left + 8))
+      }
+      const chromeSpacer = statusBar + markTop + markHeight
+      this.setData({
+        statusBar,
+        markTop,
+        markHeight,
+        markPad,
+        rowGap,
+        padRight: side,
+        chromeSpacer,
+        spacer: chromeSpacer + rowGap + 44,
+        musicOn: music.isOn(),
+      })
     },
   },
   pageLifetimes: {
@@ -73,10 +99,11 @@ const definition = defineComponent({
       this.triggerEvent("back")
       const go = () => {
         if (this.properties.backHome) {
+          navigation.reset()
           uni.reLaunch({ url: "/pages/home/home" })
           return
         }
-        uni.navigateBack({
+        navigation.back({
           fail() {
             uni.reLaunch({ url: "/pages/home/home" })
           },
@@ -97,7 +124,6 @@ const definition = defineComponent({
     onBookmark() {
       this.triggerEvent("bookmark")
     },
-    keepMusic() {},
     onMusic() {
       this.setData({ musicOn: music.toggle() })
     },
@@ -120,16 +146,36 @@ export default definition
   box-sizing: border-box;
 }
 
+.bar.stage {
+  position: sticky;
+  left: auto;
+  right: auto;
+  z-index: 4;
+  flex-shrink: 0;
+  padding-right: 40rpx;
+  background: rgba(15, 20, 19, 0.96);
+}
+
+.mark-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
 .row {
+  position: relative;
   height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  box-sizing: border-box;
 }
 
 .brand {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 12rpx;
 }
 
@@ -147,15 +193,31 @@ export default definition
   font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
 }
 
-.title {
-  font-size: 36rpx;
-  max-width: 380rpx;
+.brand-name {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 420rpx);
+  font-size: 36rpx;
+  line-height: 44px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 .icon {
+  position: relative;
+  z-index: 2;
   width: 72rpx;
   height: 72rpx;
   border-radius: 999rpx;
@@ -174,6 +236,9 @@ export default definition
 }
 
 .end {
+  position: relative;
+  z-index: 2;
+  margin-left: auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;

@@ -10,6 +10,16 @@
   box-sizing: border-box;
 }
 
+.bar.stage {
+  position: sticky;
+  left: auto;
+  right: auto;
+  z-index: 4;
+  flex-shrink: 0;
+  padding-right: 40rpx;
+  background: rgba(15, 20, 19, 0.96);
+}
+
 .mark-row {
   display: flex;
   align-items: center;

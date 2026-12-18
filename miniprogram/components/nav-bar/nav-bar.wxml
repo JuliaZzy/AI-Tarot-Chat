@@ -1,11 +1,11 @@
-<view class="bar" style="padding-top: {{statusBar}}px;">
-  <view class="mark-row" style="height: {{markHeight}}px; margin-top: {{markTop}}px; padding-right: {{markPad}}px;">
+<view class="bar {{band === 'stage' ? 'stage' : ''}}" style="{{band === 'stage' ? 'top:' + chromeSpacer + 'px;' : 'padding-top:' + statusBar + 'px;'}}">
+  <view wx:if="{{band !== 'stage'}}" class="mark-row" style="height: {{markHeight}}px; margin-top: {{markTop}}px; padding-right: {{markPad}}px;">
     <view class="brand">
       <text class="spark">✦</text>
       <text class="brand-name serif">阿塔小夜灯</text>
     </view>
   </view>
-  <view class="row" style="margin-top: {{rowGap}}px; padding-right: {{padRight}}px;">
+  <view wx:if="{{band !== 'chrome'}}" class="row" style="margin-top: {{band === 'stage' ? 0 : rowGap}}px; padding-top: {{band === 'stage' ? rowGap : 0}}px; padding-right: {{band === 'stage' ? 0 : padRight}}px;">
     <block wx:if="{{!brand}}">
       <view wx:if="{{showBack}}" class="icon" hover-class="pressed" bindtap="onBack">‹</view>
       <view wx:else class="icon ghost"></view>
@@ -14,7 +14,7 @@
     <view class="end">
       <view wx:if="{{!brand && showBookmark}}" class="icon" hover-class="pressed" bindtap="onBookmark">☆</view>
       <text wx:elif="{{!brand && rightText}}" class="count mono">{{rightText}}</text>
-      <view class="icon speaker {{musicOn ? 'on' : ''}}" hover-class="pressed" catchtouchstart="keepMusic" catchtap="onMusic">
+      <view class="icon speaker {{musicOn ? 'on' : ''}}" hover-class="pressed" catchtouchend="onMusic" catchtap="onMusic">
         <view class="horn">
           <view class="horn-base"></view>
           <view class="horn-cone"></view>
@@ -26,4 +26,4 @@
     </view>
   </view>
 </view>
-<view style="height: {{spacer}}px"></view>
+<view wx:if="{{band !== 'stage'}}" style="height: {{band === 'chrome' ? chromeSpacer : spacer}}px"></view>

@@ -1,9 +1,9 @@
 <!-- Generated from miniprogram/pages/home/home; edit the source and run npm run sync. -->
 <template>
-<view class="page" @touchstart="primeMusic" @tap="primeMusic">
-  <view class="tab-stage" :style="(tabShift)">
+<view class="page">
   <nav-bar :brand="(true)" />
-  <view :class="&quot;flow &quot; + (motion)">
+  <view class="tab-stage" :style="(tabShift)">
+  <view :class="&quot;flow &quot; + (motion)" @touchstart="primeMusic" @tap="primeMusic">
   <view class="flow-before"></view>
   <view class="hero">
     <view class="intro">
@@ -131,6 +131,7 @@ import C1 from '../../components/card-back/card-back.vue'
 import C2 from '../../components/tab-bar/tab-bar.vue'
 import C3 from '../../components/ritual-wait/ritual-wait.vue'
 import C4 from '../../components/veil/veil.vue'
+import navigation from "../../utils/navigation"
 import api from "../../utils/api"
 import cache from "../../utils/cache"
 import music from "../../utils/music"
@@ -235,6 +236,7 @@ tabSlide.watch(pageData)
 const definition = definePage({
   data: pageData,
   onLoad() {
+    navigation.reset()
     tabSlide.prepare(this)
   },
   primeMusic() {
@@ -418,7 +420,7 @@ const definition = definePage({
       recId: "",
       clarifyAnswer: "",
     })
-    uni.navigateTo({ url: "/pages/shuffle/shuffle" })
+    navigation.open({ url: "/pages/shuffle/shuffle" })
   },
   onQuestion(e) {
     const question = e.detail.value
@@ -478,7 +480,7 @@ const definition = definePage({
         mode: "online",
       }
       this.setData({ modal: false, step: "ask", recId: "", clarifyAnswer: "" })
-      uni.navigateTo({ url: "/pages/spread/spread" })
+      navigation.open({ url: "/pages/spread/spread" })
     } catch (error) {
       api.fail(error.message)
     } finally {
@@ -494,14 +496,20 @@ export default definition
 .page {
   height: 100vh;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .tab-stage {
-  height: 100%;
+  position: relative;
+  z-index: 0;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 40rpx calc(128rpx + env(safe-area-inset-bottom));
+  padding: 0 0 calc(148rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+  background: #0f1413;
 }
 
 .flow {
@@ -510,6 +518,7 @@ export default definition
   width: 100%;
   display: flex;
   flex-direction: column;
+  padding: 0 40rpx;
   box-sizing: border-box;
   overflow-y: auto;
 }

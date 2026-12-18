@@ -1,7 +1,7 @@
-<view class="page" bindtouchstart="primeMusic" bindtap="primeMusic">
-  <view class="tab-stage" style="{{tabShift}}">
+<view class="page">
   <nav-bar brand="{{true}}" />
-  <view class="flow {{motion}}">
+  <view class="tab-stage" style="{{tabShift}}">
+  <view class="flow {{motion}}" bindtouchstart="primeMusic" bindtap="primeMusic">
   <view class="flow-before"></view>
   <view class="hero">
     <view class="intro">

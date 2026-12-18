@@ -8,6 +8,9 @@
     "pages/reading/reading",
     "pages/history/history",
     "pages/mine/mine",
+    "pages/decks/decks",
+    "pages/facts/facts",
+    "pages/episodes/episodes",
     "pages/deck/deck"
   ],
   "window": {

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "cards:edges": "node tools/card-edge-colors.mjs",
     "sync": "node tools/sync-ui.mjs",
     "dev:web": "npm run sync && uni --host 127.0.0.1",
     "dev:lan": "npm run sync && uni --host 0.0.0.0",

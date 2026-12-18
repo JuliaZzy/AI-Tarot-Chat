@@ -1,3 +1,4 @@
+const navigation = require("../../utils/navigation")
 const api = require("../../utils/api")
 const cache = require("../../utils/cache")
 const dialog = require("../../utils/dialog")
@@ -161,11 +162,13 @@ Page({
     this.bootstrap()
   },
   onUnload() {
+    this._left = true
     if (this._searchTimer) clearTimeout(this._searchTimer)
     if (this._fanTimer) clearTimeout(this._fanTimer)
     if (this._sheetTimer) clearTimeout(this._sheetTimer)
     if (this._numberTimer) clearTimeout(this._numberTimer)
     ;(this._flipTimers || []).forEach((timer) => clearTimeout(timer))
+    this._flyerDone = new Map()
     this._modeToken = -1
   },
   noop() {},
@@ -196,7 +199,7 @@ Page({
     })
     this._drawToken = offline ? "" : ritual.drawToken || ""
     if (!offline && ritual.significator && ritual.significator.image) {
-      localize(ritual.significator.image).catch(() => {})
+      this.warmFace(ritual.significator.image)
     }
     const cached = cache.peek("spreads")
     let shown = !!(cached && this.applySpread(cached, ritual))
@@ -387,6 +390,7 @@ Page({
     this._landed = 0
     this._revealCards = null
     this._flyers = []
+    this._flyerDone = new Map()
     this._tableCards = null
     this._drawToken = this.data.drawToken || ""
   },
@@ -433,7 +437,11 @@ Page({
       ritual.drawToken = this._drawToken || ""
       getApp().globalData.ritual = ritual
       this.setData({ drawToken: this._drawToken || "" })
-      if (data.state === "picked") this._revealCards = data.cards || []
+      if (data.state === "picked") {
+        this._revealCards = data.cards || []
+        // Start decoding while the last selected card is still travelling.
+        this._revealCards.forEach((card) => this.warmFace(deck.face(card.card_id)))
+      }
       this._pickState = this._pickState || new Map()
       this._pickState.set(number, "ok")
       if (this._landedWait && this._landedWait.has(number)) this.fillSlot(slotIndex)
@@ -443,6 +451,7 @@ Page({
       this._pickState = this._pickState || new Map()
       this._pickState.set(number, "fail")
       const id = `${number}-${slotIndex}`
+      this._flyerDone.delete(id)
       this._flyers = (this._flyers || []).filter((item) => item.id !== id)
       const base = this._tableCards || this.data.tableCards
       this._tableCards = base.map((item) => (item.n === number ? { ...item, taken: false, lift: false } : item))
@@ -463,7 +472,8 @@ Page({
     this.fillSlot(slotIndex)
   },
   fillSlot(slotIndex) {
-    if (this.data.revealing) return
+    if (this.data.revealing || this.data.slots[slotIndex].card) return
+    this._flyers = (this._flyers || []).filter((item) => item.slotIndex !== slotIndex)
     const slots = this.data.slots.map((slot, index) => {
       if (index !== slotIndex || slot.card) return slot
       return {
@@ -476,7 +486,8 @@ Page({
       }
     })
     this._landed = (this._landed || 0) + 1
-    this.commitSlots(slots, { holdComplete: true })
+    // Swap the landed flyer and the slot back in the same render.
+    this.commitSlots(slots, { holdComplete: true, flyers: this._flyers })
     if (this._revealCards && this._landed >= this._slotMap.size) {
       const cards = this._revealCards
       this._revealCards = null
@@ -486,15 +497,20 @@ Page({
   launchFlyer(number, slotIndex, done) {
     const source = (this.data.tableCards || []).find((item) => item.n === number)
     const id = `${number}-${slotIndex}`
+    let finished = false
     const finish = () => {
-      this._flyers = (this._flyers || []).filter((item) => item.id !== id)
-      this.setData({ flyers: this._flyers })
+      if (finished || this._left || this._flyerDone.get(id) !== finish) return
+      finished = true
+      this._flyerDone.delete(id)
+      // Keep the back visible until the pick response can fill its slot.
       done()
     }
+    this._flyerDone.set(id, finish)
     const query = wx.createSelectorQuery().in(this)
     query.select(`#table-card-${number}`).boundingClientRect()
     query.select(`#online-slot-${slotIndex}`).boundingClientRect()
     query.exec((rects) => {
+      if (this._left || this._flyerDone.get(id) !== finish) return
       const src = rects && rects[0]
       const dst = rects && rects[1]
       if (!src || !dst || !src.width || !dst.width) {
@@ -504,25 +520,52 @@ Page({
       const rotate = source ? source.rotate : 0
       const flyer = {
         id,
+        slotIndex,
         move: false,
         left: src.left,
         top: src.top,
         width: src.width,
         height: src.height,
         rotate,
+        dx: 0,
+        dy: 0,
+        scaleX: 1,
+        scaleY: 1,
       }
       this._flyers = (this._flyers || []).concat(flyer)
-      this.setData({ flyers: this._flyers })
-      this.later(48, () => {
-        this._flyers = (this._flyers || []).map((item) =>
-          item.id === id
-            ? { ...item, move: true, left: dst.left, top: dst.top, width: dst.width, height: dst.height, rotate: 0 }
-            : item
-        )
-        this.setData({ flyers: this._flyers })
+      this.setData({ flyers: this._flyers }, () => {
+        this.later(32, () => {
+          if (this._left || this._flyerDone.get(id) !== finish) return
+          this._flyers = (this._flyers || []).map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  move: true,
+                  dx: dst.left + dst.width / 2 - src.left - src.width / 2,
+                  dy: dst.top + dst.height / 2 - src.top - src.height / 2,
+                  scaleX: dst.width / src.width,
+                  scaleY: dst.height / src.height,
+                  rotate: 0,
+                }
+              : item
+          )
+          this.setData({ flyers: this._flyers }, () => {
+            // Fallback for runtimes that omit transitionend, measured from movement.
+            this.later(900, finish)
+          })
+        })
       })
-      this.later(900, finish)
     })
+  },
+  onFlyerEnd(e) {
+    const done = this._flyerDone.get(e.currentTarget.dataset.id)
+    if (done) done()
+  },
+  warmFace(src) {
+    localize(src).then((path) => {
+      if (this._left || !wx.getImageInfo) return
+      wx.getImageInfo({ src: path, success() {}, fail() {} })
+    }).catch(() => {})
   },
   revealAll(cards) {
     const slots = this.data.slots.map((slot, index) => {
@@ -548,8 +591,7 @@ Page({
     this.gatherThenFlip()
   },
   gatherThenFlip() {
-    this.setData({ revealing: true, sealed: true })
-    this.later(640, () => this.pinDrawn())
+    this.pinDrawn()
   },
   windowSize() {
     const info = wx.getSystemInfoSync()
@@ -557,14 +599,21 @@ Page({
   },
   pinDrawn() {
     this.setData({
+      revealing: true,
+      sealed: true,
       gather: true,
       gatherMove: true,
       pillOn: false,
       scrollPad: 0,
       pillStyle: "",
       gatherStyle: "transform:none;",
+    }, () => {
+      // Long spreads can scroll while picking. Return before removing the table,
+      // so the browser never has to clamp a now-out-of-range scroll position.
+      wx.pageScrollTo({ scrollTop: 0, duration: 1200 })
+      // Turn while the cards are still enlarging and the table is fading.
+      this.later(650, () => this.playFlipAll())
     })
-    this.later(1100, () => this.playFlipAll())
   },
   playFlipAll() {
     const token = (this._flipAllToken || 0) + 1
@@ -577,7 +626,7 @@ Page({
       extra.sigTurning = true
     }
     this.setData(extra)
-    this.later(1120, () => {
+    this.later(1350, () => {
       if (!alive()) return
       const named = this.data.slots.map((slot) =>
         slot.card ? { ...slot, flipped: true, named: true, turning: false } : slot
@@ -587,10 +636,7 @@ Page({
         complete: true,
         sigTurning: false,
         sigNamed: !!this.data.significator,
-      })
-      this.later(160, () => {
-        if (!alive()) return
-        this.setData({ pillOn: true })
+        pillOn: true,
       })
     })
   },
@@ -860,7 +906,7 @@ Page({
         followups: [],
         cards: readingCards(this.data.slots, this.data.significator),
       }
-      wx.navigateTo({ url: "/pages/reading/reading" })
+      navigation.open({ url: "/pages/reading/reading" })
     } catch (error) {
       api.fail(error.message)
     } finally {

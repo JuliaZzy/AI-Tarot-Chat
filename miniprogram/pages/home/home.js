@@ -1,3 +1,4 @@
+const navigation = require("../../utils/navigation")
 const api = require("../../utils/api")
 const cache = require("../../utils/cache")
 const music = require("../../utils/music")
@@ -102,6 +103,7 @@ tabSlide.watch(pageData)
 Page({
   data: pageData,
   onLoad() {
+    navigation.reset()
     tabSlide.prepare(this)
   },
   primeMusic() {
@@ -285,7 +287,7 @@ Page({
       recId: "",
       clarifyAnswer: "",
     })
-    wx.navigateTo({ url: "/pages/shuffle/shuffle" })
+    navigation.open({ url: "/pages/shuffle/shuffle" })
   },
   onQuestion(e) {
     const question = e.detail.value
@@ -345,7 +347,7 @@ Page({
         mode: "online",
       }
       this.setData({ modal: false, step: "ask", recId: "", clarifyAnswer: "" })
-      wx.navigateTo({ url: "/pages/spread/spread" })
+      navigation.open({ url: "/pages/spread/spread" })
     } catch (error) {
       api.fail(error.message)
     } finally {

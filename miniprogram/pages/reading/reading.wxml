@@ -66,40 +66,52 @@
     </view>
   </block>
 
-  <view wx:if="{{followups.length}}" class="articles">
-    <view wx:for="{{followups}}" wx:key="id" class="article rise">
-      <text class="kicker">追问</text>
-      <text class="article-title serif">{{item.question}}</text>
-      <rich-text class="rich" nodes="{{item.nodes}}" />
+  <view wx:if="{{hasReading && followups.length}}" class="thread">
+    <view wx:for="{{followups}}" wx:key="id" class="turn">
+      <view class="bubble mine">
+        <text class="bubble-text">{{item.question}}</text>
+      </view>
+      <view class="bubble theirs">
+        <text class="who">占卜师</text>
+        <rich-text wx:if="{{item.content}}" class="rich" nodes="{{item.nodes}}" />
+        <text wx:if="{{item.pending}}" class="caret">▍</text>
+      </view>
     </view>
   </view>
 
-  <view wx:if="{{hasReading}}" class="summary-actions">
-    <button class="btn-secondary" hover-class="pressed" bindtap="openFollow">继续追问</button>
-    <button class="btn-primary" hover-class="pressed" bindtap="restart">开启新占卜</button>
+  <view id="follow-end"></view>
+  <view wx:if="{{hasReading}}" class="composer-space" style="height: {{composerHeight + keyboardInset}}px;"></view>
+  <text wx:else class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
   </view>
 
-  <text class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
-  </view>
-
-  <view class="mask {{followClosing ? 'closing' : ''}}" wx:if="{{followOpen || followClosing}}" bindtap="closeFollow">
-    <view class="dialog" catchtap="noop">
-      <view class="dialog-head">
-        <text class="dialog-title serif">继续追问</text>
-        <view class="close" bindtap="closeFollow">×</view>
-      </view>
-      <text class="dialog-desc">基于已经抽出的牌继续问。不会重新抽牌。</text>
+  <view wx:if="{{hasReading}}" class="composer-dock {{composerFocused ? 'focused' : ''}} {{keyboardInset ? 'raised' : ''}}" style="bottom: {{keyboardInset}}px;">
+    <view class="composer">
       <textarea
-        class="area"
+        class="composer-input"
+        style="height: {{composerLines * 44}}rpx;"
         maxlength="1000"
         value="{{followQuestion}}"
-        placeholder="例如：如果先不动主业，我这三个月可以做什么？"
+        placeholder="基于这组牌，继续问"
         placeholder-class="ph"
+        disabled="{{busy}}"
+        confirm-type="send"
+        adjust-position="{{false}}"
+        show-confirm-bar="{{false}}"
+        aria-label="追问内容"
         bindinput="onFollow"
+        bindconfirm="sendFollow"
+        bindfocus="onComposerFocus"
+        bindblur="onComposerBlur"
+        bindlinechange="onComposerLineChange"
+        bindkeyboardheightchange="onComposerKeyboard"
       />
-      <button class="btn-primary block" hover-class="pressed" disabled="{{busy}}" bindtap="sendFollow">发送</button>
+      <button class="send" size="mini" hover-class="pressed" disabled="{{busy || !canSend}}" aria-label="发送追问" bindtap="sendFollow">
+        <view class="send-arrow" aria-hidden="true"></view>
+      </button>
     </view>
+    <text class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
   </view>
-  <ritual-wait wx:if="{{waitLabel}}" cover label="{{waitLabel}}" />
+
+  <ritual-wait wx:if="{{waitLabel}}" cover cycle="{{waitLabel === '正在解读'}}" label="{{waitLabel}}" />
   <veil />
 </view>

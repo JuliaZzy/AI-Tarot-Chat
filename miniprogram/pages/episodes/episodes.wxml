@@ -1,0 +1,14 @@
+<view class="page">
+  <nav-bar title="过往会话" show-back="{{true}}" />
+  <view wx:if="{{loading}}" class="empty">
+    <ritual-wait label="正在翻开过往会话" />
+  </view>
+  <view wx:elif="{{!episodes.length}}" class="empty">还没有跨次摘要。</view>
+  <view wx:else class="list">
+    <view wx:for="{{episodes}}" wx:key="id" class="card">
+      <text class="when mono">{{item.when}}</text>
+      <text class="body">{{item.summary}}</text>
+    </view>
+  </view>
+  <veil />
+</view>

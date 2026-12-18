@@ -1,3 +1,4 @@
+const navigation = require("../../utils/navigation")
 const music = require("../../utils/music")
 
 Component({
@@ -8,6 +9,7 @@ Component({
     backHome: { type: Boolean, value: false },
     showBookmark: { type: Boolean, value: false },
     rightText: { type: String, value: "" },
+    band: { type: String, value: "" },
   },
   data: {
     statusBar: 20,
@@ -16,6 +18,7 @@ Component({
     markPad: 16,
     rowGap: 8,
     spacer: 108,
+    chromeSpacer: 56,
     padRight: 16,
     musicOn: true,
   },
@@ -35,6 +38,7 @@ Component({
         markHeight = Math.round(menu.height)
         if (menu.left > 0 && menu.left < width) markPad = Math.max(side, Math.round(width - menu.left + 8))
       }
+      const chromeSpacer = statusBar + markTop + markHeight
       this.setData({
         statusBar,
         markTop,
@@ -42,7 +46,8 @@ Component({
         markPad,
         rowGap,
         padRight: side,
-        spacer: statusBar + markTop + markHeight + rowGap + 44,
+        chromeSpacer,
+        spacer: chromeSpacer + rowGap + 44,
         musicOn: music.isOn(),
       })
     },
@@ -58,10 +63,11 @@ Component({
       this.triggerEvent("back")
       const go = () => {
         if (this.properties.backHome) {
+          navigation.reset()
           wx.reLaunch({ url: "/pages/home/home" })
           return
         }
-        wx.navigateBack({
+        navigation.back({
           fail() {
             wx.reLaunch({ url: "/pages/home/home" })
           },
@@ -82,7 +88,6 @@ Component({
     onBookmark() {
       this.triggerEvent("bookmark")
     },
-    keepMusic() {},
     onMusic() {
       this.setData({ musicOn: music.toggle() })
     },

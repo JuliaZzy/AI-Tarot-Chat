@@ -1,3 +1,4 @@
+const navigation = require("../../utils/navigation")
 const api = require("../../utils/api")
 const cache = require("../../utils/cache")
 
@@ -79,6 +80,6 @@ Page({
       significator: null,
       drawSpent: false,
     }
-    wx.navigateTo({ url: "/pages/shuffle/shuffle" })
+    navigation.open({ url: "/pages/shuffle/shuffle" })
   },
 })

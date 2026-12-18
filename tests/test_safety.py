@@ -1,3 +1,5 @@
+import pytest
+
 import app.domain.spreads as spreads
 from app.graphs.recommend.nodes import accepted_choices, finalize, focus_line
 from app.graphs.safety import assess_risk
@@ -34,6 +36,13 @@ def test_choice_keeps_only_catalog_ids():
     assert [row["spread_id"] for row in rows] == ["relationship", "career_5"]
     empty = finalize({"recommendations": [{"spread_id": "not_real", "reason": "不存在"}]})
     assert empty["recommendations"] == []
+
+
+@pytest.mark.parametrize("length", [20, 21, 25])
+def test_focus_preserves_questions_up_to_25_characters(length):
+    question = "未来三个月我应该如何调整工作方向才能获得更好的发展机会"[:length]
+    assert len(question) == length
+    assert focus_line({"question": question, "intent": {"short_question": "我该如何调整工作方向"}}) == question
 
 
 def test_focus_uses_a_short_question_only_when_the_original_is_long():

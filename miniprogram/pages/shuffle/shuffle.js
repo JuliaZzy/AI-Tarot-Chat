@@ -37,8 +37,7 @@ Page({
   },
   onUnload() {
     this._left = true
-    this._motionGen = (this._motionGen || 0) + 1
-    if (this._motionTimer) clearTimeout(this._motionTimer)
+    this.finishShuffle()
     if (this._leaveTimer) clearTimeout(this._leaveTimer)
   },
   bootstrap() {
@@ -108,32 +107,35 @@ Page({
     })
   },
   playShuffle() {
-    if (this.data.deckPose === "cutting" || this.data.leaving) return
-    this._motionGen = (this._motionGen || 0) + 1
-    const gen = this._motionGen
-    // One gentle riffle: split, cascade together, press the deck square.
-    const steps = [
-      ["split", 300],
-      ["riffle", 580],
-      ["square", 260],
-      ["", 40],
-    ]
-    const run = (index) => {
-      if (this._left || this._motionGen !== gen || this.data.leaving) return
-      const step = steps[index]
-      this.setData({ deckPose: step[0] })
-      this._motionTimer = setTimeout(() => {
-        if (this._left || this._motionGen !== gen || this.data.leaving) return
-        const next = index + 1
-        if (next < steps.length) run(next)
-      }, step[1])
-    }
-    run(0)
+    // Keep the original split, staggered riffle and square-up choreography.
+    return new Promise((resolve) => {
+      this._shuffleDone = resolve
+      const steps = [["split", 300], ["riffle", 580], ["square", 260], ["", 40]]
+      const run = (index) => {
+        if (this._left || this._shuffleDone !== resolve) return
+        const [deckPose, duration] = steps[index]
+        this.setData({ deckPose }, () => {
+          if (this._left || this._shuffleDone !== resolve) return
+          this._motionTimer = setTimeout(() => {
+            if (index + 1 < steps.length) run(index + 1)
+            else this.finishShuffle()
+          }, duration)
+        })
+      }
+      run(0)
+    })
+  },
+  finishShuffle() {
+    if (this._motionTimer) clearTimeout(this._motionTimer)
+    const done = this._shuffleDone
+    this._shuffleDone = null
+    if (!this._left && done) this.setData({ deckPose: "" })
+    if (done) done()
   },
   async shuffle() {
     if (this.data.leaving || this._shuffleLock) return
-    this.playShuffle()
     this._shuffleLock = true
+    const motion = this.playShuffle()
     this.setData({ shuffling: true, shuffled: false, note: "正在洗牌，请稍候…" })
     try {
       await this.ensureDraw()
@@ -148,8 +150,10 @@ Page({
           this.setData({ drawToken: data.token })
         }
       }
+      await motion
       if (!this._left && !this.data.leaving) this.setData({ shuffled: true, note: "洗好了。可以再洗，或切牌" })
     } catch (error) {
+      await motion
       if (!this._left) this.setData({ note: "洗牌未完成，请重试" })
       if (!this.data.loadError) api.fail(error.message)
     } finally {
@@ -163,8 +167,6 @@ Page({
     this.setData({ busy: true })
     try {
       const data = await api.post(`/draws/${this.data.drawId}/cut`, { token: this.data.drawToken })
-      this._motionGen = (this._motionGen || 0) + 1
-      if (this._motionTimer) clearTimeout(this._motionTimer)
       const significator = data.significator
         ? {
             card_id: data.significator.card_id,
@@ -183,11 +185,12 @@ Page({
       ritual.drawSpent = false
       getApp().globalData.ritual = ritual
       const pose = significator ? "cutting-sig" : "cutting"
-      this.setData({ leaving: true, deckPose: pose, note: "" })
-      this._leaveTimer = setTimeout(() => {
-        if (this._left) return
-        wx.redirectTo({ url: "/pages/focus/focus" })
-      }, significator ? 2100 : 2500)
+      this.setData({ leaving: true, deckPose: pose, note: "" }, () => {
+        this._leaveTimer = setTimeout(() => {
+          if (this._left) return
+          wx.redirectTo({ url: "/pages/focus/focus" })
+        }, significator ? 1460 : 1180)
+      })
     } catch (error) {
       api.fail(error.message)
       this.setData({ busy: false })

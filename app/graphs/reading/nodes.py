@@ -114,13 +114,15 @@ async def build_prompt(state: dict, config=None) -> dict:
     return {"messages": messages, "resolved": resolved, "question": question, "follow": draw is None}
 
 
-async def _collect(llm, messages, config):
+async def _collect(llm, messages, config, on_token=None):
     parts: list[str] = []
     usage = None
     async for chunk in llm.astream(messages, model_run_config(config)):
         text = message_text(chunk.content)
         if text:
             parts.append(text)
+            if on_token:
+                on_token(text)
         if getattr(chunk, "usage_metadata", None):
             usage = chunk.usage_metadata
     return "".join(parts), usage
@@ -176,8 +178,14 @@ async def generate(state: dict, config) -> dict:
     follow = bool(state.get("follow"))
     drawn = [card["display_name"] for card in resolved]
     log.info("llm_start", session_id=state.get("session_id"))
+    streamed: list[str] = []
+
+    def push(text: str) -> None:
+        streamed.append(text)
+        emit({"type": "token", "t": text})
+
     async with llm_slot():
-        raw, usage = await _collect(llm, messages, config)
+        raw, usage = await _collect(llm, messages, config, push if follow else None)
         answer = address_reader(raw)
         user_text = _user_text(state)
         if follow:
@@ -193,14 +201,20 @@ async def generate(state: dict, config) -> dict:
                 AIMessage(content=raw),
                 HumanMessage(content=_revision(errors, follow=follow, risky=risky)),
             ]
-            raw, second = await _collect(llm, retry, config)
+            if follow:
+                streamed.clear()
+                emit({"type": "reset"})
+            raw, second = await _collect(llm, retry, config, push if follow else None)
             usage = _merge_usage(usage, second)
             answer = address_reader(raw)
             still = unsupported_terms(answer, user_text)
             if still:
                 log.warning("unsupported_terms", session_id=state.get("session_id"), terms=still)
         answer = strip_care_marker(answer)
-    if answer:
+    if follow:
+        if "".join(streamed) != answer:
+            emit({"type": "replace", "t": answer})
+    elif answer:
         emit({"type": "token", "t": answer})
     tokens_in, tokens_out = usage_pair(usage)
     return {

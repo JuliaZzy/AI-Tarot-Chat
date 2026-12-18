@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     llm_max_concurrency: int = Field(default=8, gt=0)
     llm_temperature: float = 0.7
     llm_timeout_seconds: float = Field(default=120, gt=0)
-    prompt_version: str = "reading_v3"
+    prompt_version: str = "reading_v4"
 
     session_idle_minutes: int = Field(default=30, gt=0)
     rate_limit_per_minute: int = Field(default=30, gt=0)

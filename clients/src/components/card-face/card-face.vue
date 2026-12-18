@@ -1,7 +1,7 @@
 <!-- Generated from miniprogram/components/card-face/card-face; edit the source and run npm run sync. -->
 <template>
 <view :class="&quot;face &quot; + (selected ? 'selected' : '') + &quot; &quot; + (quiet ? 'quiet' : '') + &quot; &quot; + (bare ? 'bare' : '')">
-  <view :class="&quot;inner &quot; + (reversed ? 'reversed' : '')">
+  <view :class="&quot;inner &quot; + (reversed ? 'reversed' : '')" :style="(localSrc &amp;&amp; !failed ? edgeStyle : '')">
     <image v-if="localSrc &amp;&amp; !failed" class="img" :src="(localSrc)" mode="aspectFit" @error="onError" />
     <view v-else class="fallback">
       <text class="kicker">{{kicker}}</text>
@@ -15,6 +15,7 @@
 import { defineComponent } from '../../platform/legacy'
 
 import { cached, localize } from "../../utils/images"
+import { edgeFill } from "../../utils/card-edges"
 
 const definition = defineComponent({
   properties: {
@@ -26,11 +27,11 @@ const definition = defineComponent({
     quiet: { type: Boolean, value: false },
     bare: { type: Boolean, value: false },
   },
-  data: { failed: false, localSrc: "" },
+  data: { failed: false, localSrc: "", edgeStyle: "" },
   observers: {
     src(src) {
       const hit = cached(src)
-      this.setData({ failed: false, localSrc: hit })
+      this.setData({ failed: false, localSrc: hit, edgeStyle: edgeFill(src) })
       if (!src || hit) return
       localize(src).then((localSrc) => {
         if (this.properties.src !== src) return

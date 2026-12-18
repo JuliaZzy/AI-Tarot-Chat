@@ -6,8 +6,9 @@ function decorateFollowups(items) {
   return (items || []).map((item) => ({
     id: item.id,
     question: item.question,
-    content: item.content,
+    content: item.content || "",
     nodes: toNodes(item.content, { color: "#c1c8c5" }),
+    pending: !!item.pending,
   }))
 }
 
@@ -30,16 +31,25 @@ Page({
     showSplit: false,
     cardSectionOpen: false,
     hasReading: false,
-    followOpen: false,
     followQuestion: "",
+    canSend: false,
+    composerFocused: false,
+    composerLines: 2,
+    composerHeight: 0,
+    keyboardInset: 0,
     busy: false,
-    followClosing: false,
     waitLabel: "",
     summaryDelay: 0,
     motion: "",
   },
   onUnload() {
-    if (this._followTimer) clearTimeout(this._followTimer)
+    this._left = true
+    clearTimeout(this._focusTimer)
+    if (this._viewport) {
+      this._viewport.removeEventListener("resize", this._viewportChanged)
+      this._viewport.removeEventListener("scroll", this._viewportChanged)
+    }
+    if (this._followTask) this._followTask.cancel()
   },
   onLoad() {
     const view = getApp().globalData.readingView
@@ -48,6 +58,23 @@ Page({
       return
     }
     this.show(view)
+    // H5 / Capacitor: the visual viewport shrinks even when the layout viewport does not.
+    if (typeof window !== "undefined" && window.visualViewport) {
+      this._viewport = window.visualViewport
+      this._viewportChanged = () => {
+        const inset = Math.max(0, Math.round(window.innerHeight - this._viewport.height - this._viewport.offsetTop))
+        this.setKeyboardInset(inset)
+      }
+      this._viewport.addEventListener("resize", this._viewportChanged)
+      this._viewport.addEventListener("scroll", this._viewportChanged)
+    }
+  },
+  onReady() {
+    this.measureComposer()
+  },
+  onResize() {
+    this.measureComposer()
+    if (this._viewportChanged) this._viewportChanged()
   },
   show(view) {
     const parsed = parseReading(view.content)
@@ -85,29 +112,65 @@ Page({
       showSplit: filled === cards.length && filled >= 1,
       cardSectionOpen: false,
       hasReading: !!view.content,
-      followOpen: false,
       followQuestion: "",
+      canSend: false,
+      composerLines: 2,
     })
+    this.measureComposer()
+  },
+  remember(followups) {
+    const next = { ...(getApp().globalData.readingView || {}), followups }
+    getApp().globalData.readingView = next
+  },
+  afterRender(callback) {
+    if (this.$nextTick) this.$nextTick(callback)
+    else wx.nextTick(callback)
+  },
+  scrollFollow() {
+    this.afterRender(() => {
+      if (!this._left) wx.pageScrollTo({ selector: "#follow-end", duration: 200 })
+    })
+  },
+  measureComposer() {
+    this.afterRender(() => {
+      if (this._left || !this.data.hasReading) return
+      wx.createSelectorQuery().in(this).select(".composer-dock").boundingClientRect((rect) => {
+        if (rect && !this._left) this.setData({ composerHeight: Math.ceil(rect.height) })
+      }).exec()
+    })
+  },
+  setKeyboardInset(height) {
+    const keyboardInset = Math.max(0, Number(height) || 0)
+    if (keyboardInset === this.data.keyboardInset) return
+    this.setData({ keyboardInset })
+    this.measureComposer()
+    if (this.data.composerFocused) this.scrollFollow()
+  },
+  onComposerKeyboard(e) {
+    if (!this._viewport) this.setKeyboardInset(e.detail.height)
+  },
+  onComposerFocus(e) {
+    this.setData({ composerFocused: true })
+    if (this._viewportChanged) this._viewportChanged()
+    else if (e.detail.height !== undefined) this.setKeyboardInset(e.detail.height)
+    this.scrollFollow()
+    clearTimeout(this._focusTimer)
+    this._focusTimer = setTimeout(() => this.scrollFollow(), 350)
+  },
+  onComposerBlur() {
+    clearTimeout(this._focusTimer)
+    this.setData({ composerFocused: false })
+  },
+  onComposerLineChange(e) {
+    const composerLines = Math.max(2, Math.min(5, e.detail.lineCount || 2))
+    if (composerLines === this.data.composerLines) return
+    this.setData({ composerLines })
+    this.measureComposer()
+    if (this.data.composerFocused) this.scrollFollow()
   },
   save() {
     wx.showToast({ title: "已记入占卜记录", icon: "none" })
   },
-  restart() {
-    wx.reLaunch({ url: "/pages/home/home" })
-  },
-  openFollow() {
-    if (!this.data.sessionId) return api.fail("这次记录没有会话，无法追问")
-    if (this._followTimer) clearTimeout(this._followTimer)
-    this.setData({ followOpen: true, followClosing: false })
-  },
-  closeFollow() {
-    if (this.data.busy || this.data.followClosing) return
-    this.setData({ followClosing: true })
-    this._followTimer = setTimeout(() => {
-      this.setData({ followOpen: false, followClosing: false })
-    }, 680)
-  },
-  noop() {},
   toggleCard(e) {
     const index = Number(e.currentTarget.dataset.index)
     const card = this.data.cards[index]
@@ -118,7 +181,8 @@ Page({
     this.setData({ cardSectionOpen: !this.data.cardSectionOpen })
   },
   onFollow(e) {
-    this.setData({ followQuestion: e.detail.value })
+    const followQuestion = e.detail.value
+    this.setData({ followQuestion, canSend: !!followQuestion.trim() })
   },
   async generate() {
     if (this.data.busy || !this.data.drawId) return
@@ -142,24 +206,52 @@ Page({
   async sendFollow() {
     const question = this.data.followQuestion.trim()
     if (!question || this.data.busy) return
-    this.setData({ busy: true, waitLabel: "正在回应" })
+    if (!this.data.sessionId) return api.fail("这次记录没有会话，无法追问")
+    const id = Date.now()
+    const index = this.data.followups.length
+    const followups = this.data.followups.concat([{ id, question, content: "", nodes: [], pending: true }])
+    this.setData({ followups, followQuestion: "", canSend: false, composerLines: 2, busy: true })
+    this.measureComposer()
+    this.scrollFollow()
+    const paint = (text, pending) => {
+      if (this._left) return
+      this.setData({
+        [`followups[${index}].content`]: text,
+        [`followups[${index}].nodes`]: text ? toNodes(text, { color: "#c1c8c5" }) : [],
+        [`followups[${index}].pending`]: pending,
+      })
+    }
     try {
-      const data = await api.post(`/sessions/${this.data.sessionId}/followups`, {
+      const task = api.followStream(this.data.sessionId, {
         question,
         draw_id: this.data.drawId || undefined,
-        stream: false,
+      }, (event) => {
+        if (event.type === "text") paint(event.text || "", true)
       })
-      const followups = decorateFollowups(
-        this.data.followups.concat([{ id: Date.now(), question, content: data.content || "" }]),
-      )
-      const next = { ...(getApp().globalData.readingView || {}), followups }
-      getApp().globalData.readingView = next
-      this.setData({ followups, followQuestion: "", followOpen: false, followClosing: true })
-      this._followTimer = setTimeout(() => this.setData({ followClosing: false }), 680)
+      this._followTask = task
+      const data = await task.done
+      const text = (data && data.content) || ""
+      paint(text, false)
+      this.remember(this.data.followups.map((item) => (
+        item.id === id ? { id, question, content: text } : { id: item.id, question: item.question, content: item.content }
+      )))
+      this.scrollFollow()
     } catch (error) {
+      if (this._left || error.message === "已取消") return
+      const current = (this.data.followups || []).find((item) => item.id === id)
+      if (!current || !current.content) {
+        this.setData({
+          followups: this.data.followups.filter((item) => item.id !== id),
+          followQuestion: question,
+          canSend: true,
+        })
+      } else {
+        paint(current.content, false)
+      }
       api.fail(error.message)
     } finally {
-      this.setData({ busy: false, waitLabel: "" })
+      this._followTask = null
+      if (!this._left) this.setData({ busy: false })
     }
   },
 })

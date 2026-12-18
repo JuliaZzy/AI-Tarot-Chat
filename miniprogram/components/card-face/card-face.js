@@ -1,4 +1,5 @@
 const { cached, localize } = require("../../utils/images")
+const { edgeFill } = require("../../utils/card-edges")
 
 Component({
   properties: {
@@ -10,11 +11,11 @@ Component({
     quiet: { type: Boolean, value: false },
     bare: { type: Boolean, value: false },
   },
-  data: { failed: false, localSrc: "" },
+  data: { failed: false, localSrc: "", edgeStyle: "" },
   observers: {
     src(src) {
       const hit = cached(src)
-      this.setData({ failed: false, localSrc: hit })
+      this.setData({ failed: false, localSrc: hit, edgeStyle: edgeFill(src) })
       if (!src || hit) return
       localize(src).then((localSrc) => {
         if (this.properties.src !== src) return

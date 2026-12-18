@@ -31,7 +31,7 @@ INTENT_PROMPT = _prompt("intent.md")
 CHOOSE_PROMPT = _prompt("choose.md")
 SUMMARY_PROMPT = _prompt("summary.md")
 CONSOLIDATE_PROMPT = _prompt("consolidate.md")
-PROMPT_VERSION = "reading_v3"
+PROMPT_VERSION = "reading_v4"
 
 
 def system_for(card_count: int | None, card_style: str = "full") -> str:

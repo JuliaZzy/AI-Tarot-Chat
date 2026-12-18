@@ -46,6 +46,7 @@ import { definePage } from '../../platform/legacy'
 import C0 from '../../components/nav-bar/nav-bar.vue'
 import C1 from '../../components/ritual-wait/ritual-wait.vue'
 import C2 from '../../components/veil/veil.vue'
+import navigation from "../../utils/navigation"
 import api from "../../utils/api"
 import cache from "../../utils/cache"
 
@@ -127,7 +128,7 @@ const definition = definePage({
       significator: null,
       drawSpent: false,
     }
-    uni.navigateTo({ url: "/pages/shuffle/shuffle" })
+    navigation.open({ url: "/pages/shuffle/shuffle" })
   },
 })
 

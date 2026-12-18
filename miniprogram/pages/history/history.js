@@ -1,3 +1,4 @@
+const navigation = require("../../utils/navigation")
 const api = require("../../utils/api")
 const deck = require("../../utils/deck")
 const tabSlide = require("../../utils/tab-slide")
@@ -137,7 +138,7 @@ Page({
     const saved = readJson(ownerKey(`detail:${id}`))
     if (saved && saved.view && list && saved.revision === list.revision) {
       getApp().globalData.readingView = saved.view
-      wx.navigateTo({ url: "/pages/reading/reading" })
+      navigation.open({ url: "/pages/reading/reading" })
       return
     }
     this.setData({ waitLabel: "打开记录" })
@@ -146,7 +147,7 @@ Page({
       const view = readingView(detail)
       if (list && list.revision) remember(ownerKey(`detail:${id}`), { revision: list.revision, view })
       getApp().globalData.readingView = view
-      wx.navigateTo({ url: "/pages/reading/reading" })
+      navigation.open({ url: "/pages/reading/reading" })
     } catch (error) {
       api.fail(error.message)
     } finally {
