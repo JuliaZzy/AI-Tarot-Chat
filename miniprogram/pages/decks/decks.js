@@ -5,6 +5,7 @@ const deck = require("../../utils/deck")
 
 Page({
   data: {
+    motion: "page-enter",
     decks: [],
     deckId: deck.current(),
   },
@@ -20,11 +21,11 @@ Page({
       name: item.name,
       nameEn: item.name_en,
       cards: item.cards,
+      locked: deck.isLocked(item.id, item.cards),
       preview: api.media(`/decks/${item.id}/cards/${item.preview}`),
     }))
-    const known = decks.some((item) => item.id === deck.current())
-    if (!known && decks[0]) deck.choose(decks[0].id)
-    this.setData({ decks, deckId: deck.current() })
+    decks.sort((a, b) => Number(a.locked) - Number(b.locked))
+    this.setData({ decks, deckId: deck.current(decks) })
   },
   async loadDecks() {
     const cached = cache.peek("decks")
@@ -44,7 +45,8 @@ Page({
   chooseDeck(e) {
     const id = e.currentTarget.dataset.id
     if (!id || id === this.data.deckId) return
-    deck.choose(id)
+    const item = this.data.decks.find((row) => row.id === id)
+    if (!item || !deck.choose(id, item.cards)) return
     this.setData({ deckId: id })
   },
   openDeck(e) {

@@ -1,5 +1,6 @@
 const config = require("../config")
 const dialog = require("./dialog")
+const { streamJob, chunkedRequest } = require("./job-stream")
 
 const cloud = config.transport === "cloud" && config.cloudEnv && config.cloudService
 const baseUrl = cloud ? "" : String(config.baseUrl || "").trim().replace(/\/$/, "")
@@ -125,17 +126,6 @@ function callLan(method, path, data, token, options) {
 }
 
 const WAKE_WINDOW_MS = 90000
-let wakeUsers = 0
-
-function showWake() {
-  wakeUsers += 1
-  if (wakeUsers === 1) wx.showLoading({ title: "正在唤醒", mask: true })
-}
-
-function hideWake() {
-  wakeUsers = Math.max(0, wakeUsers - 1)
-  if (wakeUsers === 0) wx.hideLoading()
-}
 
 function wakeResponse(res) {
   if (!res || res.statusCode !== 503) return false
@@ -154,41 +144,26 @@ function wakePause(res) {
   return Math.min(seconds * 1000, 5000)
 }
 
-function transport(method, path, data, token, options) {
+async function transport(method, path, data, token, options) {
   const started = Date.now()
-  let shown = false
-  function finish() {
-    if (!shown) return
-    shown = false
-    hideWake()
+  const call = cloud ? callCloud : callLan
+  let attempt = 0
+  while (true) {
+    let delay, reason
+    try {
+      const res = await call(method, path, data, token, options)
+      if (!wakeResponse(res) || Date.now() - started >= WAKE_WINDOW_MS) return res
+      delay = wakePause(res)
+      reason = messageOf(bodyOf(res))
+    } catch (error) {
+      if (!wakeFailure(error) || Date.now() - started >= WAKE_WINDOW_MS) throw error
+      delay = 2000
+      reason = "cloud_timeout_102002"
+    }
+    // Keep the existing page animation. Never cover it with a native mask.
+    console.warn("[tarot:retry]", { method, path: path.split("?")[0], reason, attempt: ++attempt, delay })
+    await wait(delay)
   }
-  function run() {
-    const call = cloud
-      ? callCloud(method, path, data, token, options)
-      : callLan(method, path, data, token, options)
-    return call.then((res) => {
-      if (wakeResponse(res) && Date.now() - started < WAKE_WINDOW_MS) {
-        if (!shown) {
-          shown = true
-          showWake()
-        }
-        return wait(wakePause(res)).then(run)
-      }
-      finish()
-      return res
-    }, (error) => {
-      if (wakeFailure(error) && Date.now() - started < WAKE_WINDOW_MS) {
-        if (!shown) {
-          shown = true
-          showWake()
-        }
-        return wait(2000).then(run)
-      }
-      finish()
-      return Promise.reject(error)
-    })
-  }
-  return run()
 }
 
 function login() {
@@ -239,6 +214,10 @@ function send(method, url, data, token, retry) {
 }
 
 function request(method, url, data) {
+  // Keep one id for this submission across cloud timeouts and token refresh.
+  if (method === "POST" && url === "/client-jobs") {
+    data = { ...data, request_id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) }
+  }
   const stored = wx.getStorageSync("access_token")
   if (stored) return send(method, url, data, stored, false)
   return login().then((token) => send(method, url, data, token, false))
@@ -276,50 +255,35 @@ function post(url, data) {
   if (!job) return request("POST", url, data || {})
   const body = { operation: job.operation, payload: data || {} }
   if (job.resource_id) body.resource_id = job.resource_id
-  return request("POST", "/client-jobs", body).then((created) => poll(created.job_id))
+  const created = request("POST", "/client-jobs", body)
+  if (job.operation === "reading" || job.operation === "followup") {
+    return streamJob(created, connectEvents, refreshSession).done
+  }
+  return created.then((state) => poll(state.job_id))
+}
+
+function connectEvents(path, handlers) {
+  const url = (cloud ? config.streamBaseUrl : baseUrl) + path
+  const token = wx.getStorageSync("access_token")
+  return chunkedRequest((options) => wx.request(options), url, {
+    Accept: "text/event-stream",
+    Authorization: "Bearer " + token,
+  }, handlers)
+}
+
+function refreshSession() {
+  wx.removeStorageSync("access_token")
+  loginTask = null
+  return login()
 }
 
 function followStream(sessionId, payload, onEvent) {
-  let stopped = false
-  const done = request("POST", "/client-jobs", {
+  const created = request("POST", "/client-jobs", {
     operation: "followup",
     resource_id: sessionId,
     payload: payload || {},
-  }).then((created) => {
-    let seen = ""
-    let resets = 0
-    const deadline = Date.now() + 230000
-    function tick() {
-      if (stopped) return Promise.reject(new Error("已取消"))
-      if (Date.now() >= deadline) return Promise.reject(new Error("等待结果超时，请稍后查看历史记录"))
-      return request("GET", `/client-jobs/${created.job_id}`).then((state) => {
-        if (stopped) return Promise.reject(new Error("已取消"))
-        const reset = state.reset || 0
-        if (reset !== resets) {
-          resets = reset
-          seen = ""
-          onEvent({ type: "text", text: "" })
-        }
-        const text = state.status === "done"
-          ? ((state.result && state.result.content) || "")
-          : (state.partial || "")
-        if (text !== seen) {
-          seen = text
-          onEvent({ type: "text", text })
-        }
-        if (state.status === "done") return state.result
-        if (state.status === "error") throw new Error(typeof state.detail === "string" ? state.detail : "请求失败，请重试")
-        return wait(300).then(tick)
-      })
-    }
-    return tick()
   })
-  return {
-    done,
-    cancel() {
-      stopped = true
-    },
-  }
+  return streamJob(created, connectEvents, refreshSession, onEvent)
 }
 
 function fail(message) {

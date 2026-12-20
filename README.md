@@ -49,6 +49,12 @@ npm run db
 
 微信云托管需要连接自己电脑上的数据库时，参见 [本机数据库加密隧道部署说明](docs/home-database-tunnel.md)。
 
+### 解读和追问的流式连接
+
+小程序通过 `POST /client-jobs` 创建一次任务，再用带登录凭证的 `GET /client-jobs/{job_id}/events` 接收 SSE。首次解读推送完成结果，追问会额外推送生成中的正文。断线时订阅原任务，后端从 Redis 恢复最新进度。牌阵推荐继续使用已有的任务查询接口。
+
+云托管环境先部署包含上述接口的后端，再发布小程序。确认 `miniprogram/config.js` 的 `streamBaseUrl` 指向同一个后端，并在微信公众平台将该 HTTPS 地址加入 **request 合法域名**。创建任务仍走 `wx.cloud.callContainer`，SSE 走 `wx.request` 的分块回调。请确保代理允许 `Authorization` 请求头、关闭响应缓冲并允许长连接。局域网调试使用 `baseUrl`。
+
 Web、抖音小程序与 Android 共用现有手机 UI，工程在 `clients/`，启动、构建和真机测试见 [多端适配说明](docs/multi-platform.md)。
 
 ## Langfuse

@@ -170,6 +170,7 @@ async def save_picked_draw(
     cards: list[dict],
     intent: dict | None,
     significator: dict | None = None,
+    created_at: datetime | None = None,
 ) -> Draw:
     existing = await db.get(Draw, draw_id)
     if existing is not None:
@@ -181,6 +182,7 @@ async def save_picked_draw(
         spread_id=spread_id,
         question=question,
         method=method,
+        created_at=created_at or utcnow(),
         intent=intent,
         cards=cards,
         significator=significator,

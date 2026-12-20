@@ -2,31 +2,37 @@
 <template>
 <view class="page">
   <nav-bar title="牌面" :show-back="(true)" />
-  <text class="lead">点开卡片，看这一套的全部牌面。右边的小牌框打勾，抽牌、自选和旧录就换成它。</text>
-  <view v-if="!decks.length" class="card muted">牌面列表暂时打不开。</view>
-  <view v-else class="deck-list">
-    <view v-for="(item, index) in decks" :key="item.id" :class="&quot;deck-card &quot; + (item.id === deckId ? 'on' : '')" :data-id="(item.id)" hover-class="held" hover-stay-time="70" @tap="openDeck">
-      <view class="corn tl"></view>
-      <view class="corn tr"></view>
-      <view class="corn bl"></view>
-      <view class="corn br"></view>
-      <view class="plate">
-        <card-face :src="(item.preview)" :name="(item.name)" :bare="(true)" />
-        <view class="corn sm tl"></view>
-        <view class="corn sm tr"></view>
-        <view class="corn sm bl"></view>
-        <view class="corn sm br"></view>
-      </view>
-      <view class="deck-copy">
-        <text class="deck-name serif">{{item.name}}</text>
-        <text class="deck-en">{{item.nameEn}}</text>
-        <text class="deck-meta mono">{{item.cards}} 张</text>
-      </view>
-      <view :class="&quot;check &quot; + (item.id === deckId ? 'on' : '')" :data-id="(item.id)" @tap.stop="chooseDeck" hover-class="held" hover-stay-time="70">
-        <view class="check-box">
-          <text v-if="item.id === deckId" class="tick">✓</text>
+  <view :class="&quot;flow &quot; + (motion)">
+    <text class="lead">点开牌组预览牌面。勾选右侧小牌框，抽牌、自选和旧录就会使用这套牌。牌面不全的牌组仅供预览。</text>
+    <view v-if="!decks.length" class="card muted">牌面列表暂时打不开。</view>
+    <view v-else class="deck-list">
+      <view v-for="(item, index) in decks" :key="item.id" :class="&quot;deck-card &quot; + (item.id === deckId ? 'on' : '')" :data-id="(item.id)" hover-class="held" hover-stay-time="70" @tap="openDeck">
+        <view class="corn tl"></view>
+        <view class="corn tr"></view>
+        <view class="corn bl"></view>
+        <view class="corn br"></view>
+        <view class="plate">
+          <card-face :src="(item.preview)" :name="(item.name)" :bare="(true)" />
+          <view class="corn sm tl"></view>
+          <view class="corn sm tr"></view>
+          <view class="corn sm bl"></view>
+          <view class="corn sm br"></view>
         </view>
-        <text class="check-label">{{item.id === deckId ? '使用中' : '选用'}}</text>
+        <view class="deck-copy">
+          <text class="deck-name serif">{{item.name}}</text>
+          <text class="deck-en">{{item.nameEn}}</text>
+          <text class="deck-meta mono">{{item.cards}}{{item.locked ? '/78' : ''}} 张</text>
+        </view>
+        <view v-if="item.locked" class="check">
+          <view class="deck-lock"></view>
+          <text class="check-label">仅预览</text>
+        </view>
+        <view v-else :class="&quot;check &quot; + (item.id === deckId ? 'on' : '')" :data-id="(item.id)" @tap.stop="chooseDeck" hover-class="held" hover-stay-time="70">
+          <view class="check-box">
+            <text v-if="item.id === deckId" class="tick">✓</text>
+          </view>
+          <text class="check-label">{{item.id === deckId ? '使用中' : '选用'}}</text>
+        </view>
       </view>
     </view>
   </view>
@@ -46,6 +52,7 @@ import deck from "../../utils/deck"
 
 const definition = definePage({
   data: {
+    motion: "page-enter",
     decks: [],
     deckId: deck.current(),
   },
@@ -61,11 +68,11 @@ const definition = definePage({
       name: item.name,
       nameEn: item.name_en,
       cards: item.cards,
+      locked: deck.isLocked(item.id, item.cards),
       preview: api.media(`/decks/${item.id}/cards/${item.preview}`),
     }))
-    const known = decks.some((item) => item.id === deck.current())
-    if (!known && decks[0]) deck.choose(decks[0].id)
-    this.setData({ decks, deckId: deck.current() })
+    decks.sort((a, b) => Number(a.locked) - Number(b.locked))
+    this.setData({ decks, deckId: deck.current(decks) })
   },
   async loadDecks() {
     const cached = cache.peek("decks")
@@ -85,7 +92,8 @@ const definition = definePage({
   chooseDeck(e) {
     const id = e.currentTarget.dataset.id
     if (!id || id === this.data.deckId) return
-    deck.choose(id)
+    const item = this.data.decks.find((row) => row.id === id)
+    if (!item || !deck.choose(id, item.cards)) return
     this.setData({ deckId: id })
   },
   openDeck(e) {
@@ -103,6 +111,10 @@ export default definition
   min-height: 100vh;
   padding: 8rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+}
+
+.page,
+.flow {
   display: flex;
   flex-direction: column;
   gap: 20rpx;

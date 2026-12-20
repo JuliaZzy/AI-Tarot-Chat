@@ -1,5 +1,6 @@
 import { baseUrl } from './config'
 import dialog from '../utils/dialog'
+import { streamJob, chunkedRequest } from '../utils/job-stream'
 
 let loginTask = null
 let provider = 'guest'
@@ -68,7 +69,11 @@ async function post(path, payload = {}) {
     if (follow) { operation = 'followup'; resource_id = follow[1] }
   }
   if (!operation) return request('POST', path, payload)
-  const job = await request('POST', '/client-jobs', { operation, resource_id, payload })
+  const created = request('POST', '/client-jobs', { operation, resource_id, payload })
+  if (operation === 'reading' || operation === 'followup') {
+    return streamJob(created, connectEvents, refreshSession).done
+  }
+  const job = await created
   const deadline = Date.now() + 230000
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1000))
@@ -79,44 +84,48 @@ async function post(path, payload = {}) {
   throw new Error('等待结果超时，请稍后查看历史记录')
 }
 
-function followStream(sessionId, payload, onEvent) {
-  let stopped = false
-  const done = (async () => {
-    const created = await request('POST', '/client-jobs', {
-      operation: 'followup',
-      resource_id: sessionId,
-      payload: payload || {},
-    })
-    let seen = ''
-    let resets = 0
-    const deadline = Date.now() + 230000
-    while (!stopped && Date.now() < deadline) {
-      const state = await request('GET', `/client-jobs/${created.job_id}`)
-      if (stopped) throw new Error('已取消')
-      const reset = state.reset || 0
-      if (reset !== resets) {
-        resets = reset
-        seen = ''
-        onEvent({ type: 'text', text: '' })
-      }
-      const text = state.status === 'done'
-        ? (state.result?.content || '')
-        : (state.partial || '')
-      if (text !== seen) {
-        seen = text
-        onEvent({ type: 'text', text })
-      }
-      if (state.status === 'done') return state.result
-      if (state.status === 'error') throw new Error(state.detail || '请求失败，请重试')
-      await new Promise((resolve) => setTimeout(resolve, 300))
-    }
-    if (stopped) throw new Error('已取消')
-    throw new Error('等待结果超时，请稍后查看历史记录')
-  })()
-  return {
-    done,
-    cancel() { stopped = true },
+function connectEvents(path, handlers) {
+  const url = baseUrl + path
+  const header = {
+    Accept: 'text/event-stream',
+    Authorization: 'Bearer ' + uni.getStorageSync(tokenKey),
   }
+  // #ifdef H5
+  const controller = new AbortController()
+  fetch(url, { headers: header, signal: controller.signal }).then(async (response) => {
+    if (response.status === 200) {
+      if (response.body?.getReader) {
+        const reader = response.body.getReader()
+        while (!controller.signal.aborted) {
+          const { done, value } = await reader.read()
+          if (done) break
+          handlers.chunk(value)
+        }
+      } else {
+        handlers.chunk(await response.text())
+      }
+    }
+    handlers.close(response.status)
+  }).catch(() => handlers.close(0))
+  return () => controller.abort()
+  // #endif
+  // #ifdef MP-TOUTIAO
+  return chunkedRequest((options) => uni.request(options), url, header, handlers)
+  // #endif
+}
+
+function refreshSession() {
+  uni.removeStorageSync(tokenKey)
+  return login()
+}
+
+function followStream(sessionId, payload, onEvent) {
+  const created = request('POST', '/client-jobs', {
+    operation: 'followup',
+    resource_id: sessionId,
+    payload: payload || {},
+  })
+  return streamJob(created, connectEvents, refreshSession, onEvent)
 }
 
 export function fail(message) {

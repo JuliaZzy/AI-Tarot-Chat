@@ -105,6 +105,7 @@ async def lifespan(app: FastAPI):
 async def readiness_gate(request: Request, call_next):
     status = getattr(request.app.state, "startup_status", "ready")
     if status != "ready" and request.url.path not in {"/healthz", "/livez"}:
+        log.warning("request_before_ready", status=status, method=request.method)
         return JSONResponse(
             {"detail": "服务正在初始化，请稍后重试" if status == "starting" else "服务初始化失败，请查看运行日志"},
             status_code=503, headers={"Retry-After": "3"},
@@ -140,7 +141,8 @@ async def app_error(_request, exc: AppError):
 @app.exception_handler(RedisConnectionError)
 @app.exception_handler(RedisTimeoutError)
 async def cache_error(_request, exc):
-    log.warning("cache_request_failed", error=type(exc).__name__)
+    log.warning("cache_request_failed", error=type(exc).__name__,
+                route=getattr(_request.scope.get("route"), "path", "unknown"))
     return JSONResponse({"detail": "缓存连接暂时不可用，请稍后再试"}, status_code=503, headers={"Retry-After": "3"})
 
 

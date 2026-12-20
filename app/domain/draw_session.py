@@ -19,6 +19,7 @@ class DrawSession:
         question: str,
         intent: dict | None,
         shuffle: bool = False,
+        fresh_session: bool = False,
     ) -> dict:
         if spread_id not in SPREADS:
             raise DrawError("牌阵不存在")
@@ -30,6 +31,7 @@ class DrawSession:
         ]
         payload = {
             "user_id": user_id,
+            "fresh_session": fresh_session,
             "session_id": session_id,
             "spread_id": spread_id,
             "question": question,

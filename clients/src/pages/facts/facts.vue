@@ -2,15 +2,17 @@
 <template>
 <view class="page">
   <nav-bar title="记在心里的事" :show-back="(true)" />
-  <view v-if="loading" class="empty">
-    <ritual-wait label="正在翻开记下的事" />
-  </view>
-  <view v-else-if="!facts.length" class="empty">还没有整理出稳定的事实。</view>
-  <view v-else class="list">
-    <view v-for="(item, index) in facts" :key="item.id" class="card">
-      <text class="kicker">{{item.label}}</text>
-      <text class="body">{{item.content}}</text>
-      <text v-if="item.until" class="when mono">至 {{item.until}}</text>
+  <view :class="&quot;flow &quot; + (motion)">
+    <view v-if="loading" class="empty">
+      <ritual-wait label="正在翻开记下的事" />
+    </view>
+    <view v-else-if="!facts.length" class="empty">还没有整理出稳定的事实。</view>
+    <view v-else class="list">
+      <view v-for="(item, index) in facts" :key="item.id" class="card">
+        <text class="kicker">{{item.label}}</text>
+        <text class="body">{{item.content}}</text>
+        <text v-if="item.until" class="when mono">至 {{item.until}}</text>
+      </view>
     </view>
   </view>
   <veil />
@@ -51,6 +53,7 @@ function present(facts) {
 
 const definition = definePage({
   data: {
+    motion: "page-enter",
     loading: true,
     facts: [],
   },

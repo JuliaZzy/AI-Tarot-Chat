@@ -39,6 +39,26 @@ class Store(ABC):
     async def set_json(self, key: str, value, ttl: int | None = None) -> None:
         await self.set(key, json.dumps(value, ensure_ascii=False), ttl)
 
+    async def reserve_job(self, owner: str, job_id: str, limit: int) -> str:
+        """MemoryStore operations don't suspend. Redis overrides this atomically."""
+        key = f"client-job:{owner}:{job_id}"
+        if await self.get(key) is not None:
+            return "existing"
+        if await self.incr(f"rate:{owner}", 60) > limit:
+            return "limited"
+        if not await self.set_nx(f"client-job-active:{owner}", job_id, 240):
+            return "busy"
+        await self.set_json(key, {"status": "pending"}, 600)
+        return "created"
+
+    @abstractmethod
+    async def publish_json(self, key: str, value: dict, ttl: int) -> None:
+        """Save the latest snapshot and notify current subscribers."""
+
+    @abstractmethod
+    def watch_json(self, key: str):
+        """Subscribe before reading the snapshot, so connecting cannot miss completion."""
+
     async def append_capped(self, key: str, item: str, limit: int, ttl: int) -> None:
         current = await self.get_json(key) or []
         current.append(item)
@@ -52,6 +72,26 @@ class Store(ABC):
 class MemoryStore(Store):
     def __init__(self) -> None:
         self._data: dict[str, tuple[str, float | None]] = {}
+        self._watchers: dict[str, set[asyncio.Event]] = {}
+
+    async def publish_json(self, key: str, value: dict, ttl: int) -> None:
+        await self.set_json(key, value, ttl)
+        for changed in self._watchers.get(key, ()):
+            changed.set()
+
+    async def watch_json(self, key: str):
+        changed = asyncio.Event()
+        listeners = self._watchers.setdefault(key, set())
+        listeners.add(changed)
+        try:
+            while True:
+                changed.clear()
+                yield await self.get_json(key)
+                await changed.wait()
+        finally:
+            listeners.remove(changed)
+            if not listeners:
+                del self._watchers[key]
 
     def _read(self, key: str) -> str | None:
         item = self._data.get(key)
@@ -105,6 +145,39 @@ class RedisStore(Store):
     async def set(self, key: str, value: str, ttl: int | None = None) -> None:
         await self.client.set(key, value, ex=ttl)
 
+    async def reserve_job(self, owner: str, job_id: str, limit: int) -> str:
+        # One round trip through the tunnel. A lost acknowledgement can be
+        # retried with the same job id, even after the result is available.
+        result = await self.client.eval("""
+            if redis.call('EXISTS', KEYS[1]) == 1 then return 'existing' end
+            local n = redis.call('INCR', KEYS[2])
+            if n == 1 then redis.call('EXPIRE', KEYS[2], 60) end
+            if n > tonumber(ARGV[2]) then return 'limited' end
+            if not redis.call('SET', KEYS[3], ARGV[1], 'EX', 240, 'NX') then return 'busy' end
+            redis.call('SET', KEYS[1], '{"status":"pending"}', 'EX', 600)
+            return 'created'
+        """, 3, f"client-job:{owner}:{job_id}", f"rate:{owner}", f"client-job-active:{owner}", job_id, limit)
+        return result.decode()
+
+    async def publish_json(self, key: str, value: dict, ttl: int) -> None:
+        data = json.dumps(value, ensure_ascii=False)
+        async with self.client.pipeline() as pipe:
+            pipe.set(key, data, ex=ttl)
+            pipe.publish(key, data)
+            await pipe.execute()
+
+    async def watch_json(self, key: str):
+        async with self.client.pubsub() as channel:
+            await channel.subscribe(key)
+            while True:
+                # Wait for the subscribe acknowledgement before the initial GET.
+                # Reconcile after a quiet interval or a Redis reconnection.
+                item = await channel.get_message(timeout=15)
+                if item is None or item["type"] == "subscribe":
+                    yield await self.get_json(key)
+                elif item["type"] == "message":
+                    yield json.loads(item["data"])
+
     async def delete(self, key: str) -> None:
         await self.client.delete(key)
 
@@ -144,6 +217,10 @@ async def connect_store(url: str) -> Store:
     except asyncio.CancelledError:
         await client.aclose()
         raise
+    except (redis.ConnectionError, redis.TimeoutError) as exc:
+        await client.aclose()
+        log.warning("redis_startup_unavailable", error=type(exc).__name__)
+        raise ConnectionError("Redis 暂时不可用") from exc
     except Exception as exc:
         await client.aclose()
         log.error("redis_unavailable")

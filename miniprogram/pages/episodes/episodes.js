@@ -18,6 +18,7 @@ function present(episodes) {
 
 Page({
   data: {
+    motion: "page-enter",
     loading: true,
     episodes: [],
   },

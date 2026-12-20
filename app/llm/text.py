@@ -1,8 +1,6 @@
 def address_reader(text: str) -> str:
-    """把解读里的第三人称「用户」改成当面的「您」。本地小模型常会照抄提示里的反例。"""
-    if not text or "用户" not in text:
-        return text
-    return text.replace("该用户", "您").replace("此用户", "您").replace("用户", "您")
+    """统一称呼，不因为可以直接修正的用词让模型重写全文。"""
+    return text.replace("您", "你").replace("该用户", "你").replace("此用户", "你").replace("用户", "你")
 
 
 def message_text(content) -> str:

@@ -215,6 +215,10 @@ Page({
     this.scrollFollow()
     const paint = (text, pending) => {
       if (this._left) return
+      if (pending) {
+        this.setData({ [`followups[${index}].content`]: text })
+        return
+      }
       this.setData({
         [`followups[${index}].content`]: text,
         [`followups[${index}].nodes`]: text ? toNodes(text, { color: "#c1c8c5" }) : [],
@@ -230,6 +234,7 @@ Page({
       })
       this._followTask = task
       const data = await task.done
+      if (this._left) return
       const text = (data && data.content) || ""
       paint(text, false)
       this.remember(this.data.followups.map((item) => (

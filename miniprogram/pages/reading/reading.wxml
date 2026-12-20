@@ -73,8 +73,8 @@
       </view>
       <view class="bubble theirs">
         <text class="who">占卜师</text>
-        <rich-text wx:if="{{item.content}}" class="rich" nodes="{{item.nodes}}" />
-        <text wx:if="{{item.pending}}" class="caret">▍</text>
+        <text wx:if="{{item.pending}}" class="stream-text">{{item.content}}<text class="caret">▍</text></text>
+        <rich-text wx:elif="{{item.content}}" class="rich" nodes="{{item.nodes}}" />
       </view>
     </view>
   </view>

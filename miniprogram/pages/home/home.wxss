@@ -279,7 +279,7 @@
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 30;
+  z-index: 41;
   background: rgba(10, 15, 14, 0.82);
   display: flex;
   align-items: center;
@@ -290,6 +290,8 @@
 
 .dialog {
   width: 100%;
+  max-height: calc(100% - 32rpx);
+  overflow-y: auto;
   background: #262b2a;
   border: 1px solid rgba(233, 193, 118, 0.4);
   border-radius: 32rpx;
@@ -297,11 +299,13 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 28rpx;
+  gap: 8rpx;
 }
 
 .dialog-head {
   display: flex;
+  flex-shrink: 0;
+  margin-bottom: 20rpx;
   align-items: flex-start;
   justify-content: space-between;
   gap: 20rpx;
@@ -335,27 +339,143 @@
   flex-shrink: 0;
 }
 
-.field {
+.field-bar {
   display: flex;
-  flex-direction: column;
-  gap: 12rpx;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 16rpx;
 }
 
 .field-label {
+  flex: 1;
   font-weight: 600;
 }
 
-.area {
+.editor-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  height: 76rpx;
+  margin: 0;
+  padding: 0 8rpx;
+  color: #adcdc6;
+  font-size: 26rpx;
+}
+
+.editor-icon {
+  position: relative;
+  width: 36rpx;
+  height: 3rpx;
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+
+.editor-icon::before,
+.editor-icon::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 12rpx;
+  height: 12rpx;
+  border: solid currentColor;
+  border-width: 3rpx 3rpx 0 0;
+}
+
+.editor-icon::before {
+  left: 0;
+  transform: translateY(-50%) rotate(-135deg);
+}
+
+.editor-icon::after {
+  right: 0;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.expanded .editor-icon::before {
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.expanded .editor-icon::after {
+  transform: translateY(-50%) rotate(-135deg);
+}
+
+.clarification {
+  overflow-y: auto;
+  min-height: 44rpx;
+  max-height: 132rpx;
+}
+
+.editor-box {
   width: 100%;
   height: 200rpx;
+  min-height: 88rpx;
+  flex: 1 1 auto;
   box-sizing: border-box;
   background: #0a0f0e;
   border: 1px solid #414846;
   border-radius: 20rpx;
   padding: 24rpx;
+}
+
+.area {
+  width: 100%;
+  height: 100%;
+  background: transparent;
   color: #dfe3e1;
   font-size: 28rpx;
   line-height: 44rpx;
+}
+
+.compact-editor .dialog {
+  max-height: calc(100% - 16rpx);
+  padding: 8rpx 24rpx 16rpx;
+}
+
+.compact-editor .dialog-actions {
+  margin-top: 4rpx;
+  padding-top: 0;
+  border: 0;
+}
+
+.compact-editor .clarification {
+  max-height: 88rpx;
+}
+
+.compact-editor .editor-box {
+  padding: 12rpx 20rpx;
+}
+
+.mask.expanded {
+  padding: 0;
+  background: #1c2120;
+}
+
+.expanded .dialog {
+  height: 100%;
+  max-height: 100%;
+  padding: 16rpx 40rpx calc(24rpx + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  gap: 20rpx;
+}
+
+.expanded .field-bar {
+  border-bottom: 1px solid #414846;
+  color: #e9c176;
+}
+
+.expanded .editor-box {
+  height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.expanded .area {
+  font-size: 32rpx;
+  line-height: 52rpx;
 }
 
 .ask-ph,
@@ -365,6 +485,8 @@
 
 .dialog-actions {
   display: flex;
+  flex-shrink: 0;
+  margin-top: 20rpx;
   align-items: stretch;
   gap: 16rpx;
   padding-top: 12rpx;
@@ -386,13 +508,18 @@
   opacity: 0.45;
 }
 
+.compact-editor .dialog-actions .btn-secondary,
+.compact-editor .dialog-actions .btn-primary {
+  height: 76rpx;
+}
+
 .sheet-mask {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 40;
+  z-index: 42;
   display: flex;
   align-items: flex-end;
 }

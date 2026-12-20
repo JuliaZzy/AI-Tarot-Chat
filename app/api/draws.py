@@ -12,8 +12,8 @@ from app.domain.errors import AppError, DrawError
 from app.domain.spreads import SPREADS, ask_date
 from app.domain.validate import order_cards, validate_draw
 from app.llm.prompting import present_card, present_cards, resolve_cards
+from app.memory.online_draws import remember_pick, save_online
 from app.memory.repository import (
-    ensure_draw_session,
     get_or_create_active_session,
     get_session,
     save_picked_draw,
@@ -44,22 +44,7 @@ def _spread_id(body: DrawIn) -> str:
 async def _persist_online(user_id: uuid.UUID, data: dict) -> None:
     runtime = get_runtime()
     async with runtime.session_factory() as db:
-        user = await db.get(User, user_id)
-        if user is None:
-            return
-        session = await ensure_draw_session(db, uuid.UUID(data["session_id"]), user_id)
-        await save_picked_draw(
-            db,
-            draw_id=uuid.UUID(data["draw_id"]),
-            user_id=user_id,
-            session_id=session.id,
-            spread_id=data["spread_id"],
-            question=data["question"],
-            method="online",
-            cards=data["cards"],
-            significator=data.get("significator"),
-            intent=data.get("intent"),
-        )
+        await save_online(db, data)
     await kick_idle_memory(user_id)
 
 
@@ -72,6 +57,7 @@ async def start_draw(body: DrawIn, user_id: uuid.UUID = Depends(jwt_user_id)):
         return _session.create(
             user_id=str(user_id),
             session_id=str(body.session_id or uuid.uuid4()),
+            fresh_session=body.session_id is None,
             spread_id=_spread_id(body),
             question=question,
             intent=body.intent,
@@ -120,8 +106,9 @@ async def pick(
             "numbers": data.get("used_numbers") or [],
             "token": data["token"],
         }
-    spawn(_persist_online(user_id, {**data, "draw_id": draw_id}))
-    presented = present_cards(resolve_cards(data["spread_id"], data["cards"], ask_date()))
+    snapshot = await remember_pick(user_id, data)
+    spawn(_persist_online(user_id, snapshot))
+    presented = present_cards(resolve_cards(snapshot["spread_id"], snapshot["cards"], ask_date()))
     return {"state": "picked", "draw_id": draw_id, "cards": presented}
 
 

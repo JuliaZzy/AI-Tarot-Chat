@@ -14,9 +14,14 @@
       <view class="head">
         <view class="head-copy">
           <text class="title serif">{{name}}</text>
-          <text class="sub">{{nameEn}} · {{count}} 张</text>
+          <text class="sub">{{nameEn}} · {{count}}{{locked ? '/78' : ''}} 张</text>
+          <text v-if="locked" class="sub">牌面不全，暂时无法选用。</text>
         </view>
-        <view :class="&quot;check &quot; + (using ? 'on' : '')" @tap.stop="choose" hover-class="held" hover-stay-time="70">
+        <view v-if="locked" class="check">
+          <view class="deck-lock"></view>
+          <text class="check-label">仅预览</text>
+        </view>
+        <view v-else :class="&quot;check &quot; + (using ? 'on' : '')" @tap.stop="choose" hover-class="held" hover-stay-time="70">
           <view class="check-box">
             <text v-if="using" class="tick">✓</text>
           </view>
@@ -85,11 +90,12 @@ const definition = definePage({
     nameEn: "",
     count: 0,
     groups: [],
+    locked: true,
     using: false,
   },
   onLoad(query) {
     this.deckId = (query && query.id) || ""
-    this.setData({ using: deck.current() === this.deckId, motion: "page-enter" })
+    this.setData({ motion: "page-enter" })
     this.load()
   },
   showDeck(data) {
@@ -102,7 +108,8 @@ const definition = definePage({
       loadError: "",
       name: data.name || "",
       nameEn: data.name_en || "",
-      count: data.count || cards.length,
+      count: cards.length,
+      locked: deck.isLocked(this.deckId, cards.length),
       groups: groupCards(cards),
       using: deck.current() === this.deckId,
     })
@@ -128,8 +135,8 @@ const definition = definePage({
     }
   },
   choose() {
-    if (!this.deckId || this.data.using) return
-    deck.choose(this.deckId)
+    if (!this.deckId || this.data.using || this.data.locked) return
+    if (!deck.choose(this.deckId, this.data.count)) return
     this.setData({ using: true })
   },
 })

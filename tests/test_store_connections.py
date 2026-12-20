@@ -57,3 +57,15 @@ async def test_health_detects_cache_outage_and_recovers(client, runtime, monkeyp
     ping.side_effect = None
     ping.return_value = True
     assert (await client.get('/healthz')).status_code == 200
+
+
+async def test_temporary_redis_startup_failure_is_retryable(monkeypatch):
+    import redis.asyncio as redis
+    from app.main import _startup_retryable
+
+    cache = SimpleNamespace(ping=AsyncMock(side_effect=RedisConnectionError('tunnel starting')), aclose=AsyncMock())
+    monkeypatch.setattr(redis, 'from_url', Mock(return_value=cache))
+    with pytest.raises(ConnectionError) as error:
+        await connect_store('redis://localhost:16379/0')
+    assert _startup_retryable(error.value)
+    cache.aclose.assert_awaited_once()

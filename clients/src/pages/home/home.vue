@@ -49,30 +49,33 @@
   </view>
   <tab-bar current="ask" />
 
-  <view :class="&quot;mask &quot; + (modalClosing ? 'closing' : '')" v-if="modal || modalClosing" @tap="closeModal">
+  <view v-if="modal || modalClosing" :class="&quot;mask &quot; + (modalClosing ? 'closing' : '') + &quot; &quot; + (editorExpanded ? 'expanded' : '') + &quot; &quot; + (compactEditor ? 'compact-editor' : '')" :style="&quot;padding-top: &quot; + (editorTop ? editorTop + 'px' : 'env(safe-area-inset-top)') + &quot;; padding-bottom: &quot; + (keyboardInset) + &quot;px;&quot;" @tap="closeModal">
     <view class="dialog" @tap.stop="noop">
-      <view class="dialog-head">
+      <view class="dialog-head" v-if="step === 'crisis' || (!editorExpanded &amp;&amp; !compactEditor)">
         <view class="dialog-copy">
           <text class="kicker mono">{{step === 'clarify' ? 'STEP 02 · 补充说明' : 'STEP 01 · 问卜启示'}}</text>
           <text class="dialog-title serif">{{step === 'clarify' ? '再告诉我一点' : step === 'crisis' ? '先停在这里' : '输入你想了解的内容'}}</text>
-          <text v-if="step !== 'ask'" class="dialog-desc">{{step === 'clarify' ? clarifyQuestion : crisisMessage}}</text>
+          <text v-if="step === 'crisis'" class="dialog-desc">{{crisisMessage}}</text>
         </view>
         <view class="close" hover-class="pressed" @tap="closeModal">×</view>
       </view>
 
-      <template v-if="step === 'ask'">
-        <view class="field">
-          <text class="field-label">你的困惑或问题</text>
-          <textarea class="area" maxlength="1000" :value="(question)" placeholder="描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境" placeholder-class="ask-ph" @input="onQuestion" />
+      <template v-if="step !== 'crisis'">
+        <view class="field-bar">
+          <text class="field-label">{{step === 'clarify' ? '你的补充' : '你的困惑或问题'}}</text>
+          <button class="editor-toggle" hover-class="pressed" :aria-label="(editorExpanded ? '收起全屏编辑' : '展开全屏编辑')" @tap="toggleEditor">
+            <view class="editor-icon"></view>
+            <text>{{editorExpanded ? '收起' : '展开'}}</text>
+          </button>
+          <view v-if="compactEditor &amp;&amp; !editorExpanded" class="close" hover-class="pressed" @tap="closeModal">×</view>
+        </view>
+        <view v-if="step === 'clarify'" class="dialog-desc clarification">{{clarifyQuestion}}</view>
+        <view class="editor-box">
+          <textarea class="area" maxlength="1000" :fixed="(true)" :adjust-position="(false)" :hold-keyboard="(true)" :show-confirm-bar="(false)" :focus="(editorFocused)" :value="(step === 'clarify' ? clarifyAnswer : question)" :aria-label="(step === 'clarify' ? '你的补充' : '你的困惑或问题')" :placeholder="(step === 'clarify' ? '用一两句话说说你更想了解的部分……' : '描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境')" placeholder-class="ask-ph" @input="onPromptInput" @focus="onEditorFocus" @blur="onEditorBlur" @keyboardheightchange="onEditorKeyboard" />
         </view>
       </template>
 
-      <view class="field" v-if="step === 'clarify'">
-        <text class="field-label">你的补充</text>
-        <textarea class="area" maxlength="1000" :value="(clarifyAnswer)" placeholder="用一两句话说说你更想了解的部分……" placeholder-class="ph" @input="onClarify" />
-      </view>
-
-      <view class="dialog-actions" v-if="step !== 'crisis'">
+      <view class="dialog-actions" v-if="step !== 'crisis' &amp;&amp; !editorExpanded">
         <button :class="&quot;btn-secondary &quot; + (hasPrompt ? '' : 'idle')" :hover-class="(hasPrompt ? 'pressed' : '')" @tap="openCatalog">选择牌阵</button>
         <button :class="&quot;btn-primary &quot; + (hasPrompt ? '' : 'idle')" :hover-class="(hasPrompt ? 'pressed' : '')" :disabled="(busy)" @tap="recommend">
           <text>✦</text>
@@ -214,6 +217,11 @@ const pageData = {
   question: "",
   hasPrompt: false,
   modal: false,
+  editorExpanded: false,
+  editorFocused: false,
+  editorTop: 0,
+  keyboardInset: 0,
+  compactEditor: false,
   step: "ask",
   recId: "",
   clarifyQuestion: "",
@@ -238,6 +246,61 @@ const definition = definePage({
   onLoad() {
     navigation.reset()
     tabSlide.prepare(this)
+    if (typeof window !== "undefined" && window.visualViewport) {
+      this._viewport = window.visualViewport
+      this._viewportChanged = () => this.updateEditorBounds()
+      this._viewport.addEventListener("resize", this._viewportChanged)
+      this._viewport.addEventListener("scroll", this._viewportChanged)
+    }
+  },
+  onResize() {
+    this.updateEditorBounds()
+  },
+  onUnload() {
+    clearTimeout(this._modalTimer)
+    clearTimeout(this._catalogTimer)
+    if (this._viewport) {
+      this._viewport.removeEventListener("resize", this._viewportChanged)
+      this._viewport.removeEventListener("scroll", this._viewportChanged)
+    }
+  },
+  updateEditorBounds(height = this.data.keyboardInset) {
+    if (!this.data.modal || this.data.modalClosing) return
+    const viewport = this._viewport
+    let editorTop, keyboardInset, compactEditor
+    if (viewport) {
+      // The WebView may already resize the layout or pan it to the caret.
+      editorTop = Math.max(0, Math.round(viewport.offsetTop))
+      keyboardInset = Math.max(0, Math.round(window.innerHeight - viewport.height - editorTop))
+      compactEditor = viewport.height < Math.min(window.innerWidth, 480)
+    } else {
+      const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync()
+      const menu = uni.getMenuButtonBoundingClientRect && uni.getMenuButtonBoundingClientRect()
+      editorTop = (menu && menu.bottom) || info.statusBarHeight || 0
+      keyboardInset = Math.max(0, Number(height) || 0)
+      compactEditor = info.windowHeight - editorTop - keyboardInset < info.windowWidth
+    }
+    if (editorTop !== this.data.editorTop || keyboardInset !== this.data.keyboardInset || compactEditor !== this.data.compactEditor) {
+      this.setData({ editorTop, keyboardInset, compactEditor })
+    }
+  },
+  onEditorFocus(e) {
+    this.setData({ editorFocused: true })
+    this.updateEditorBounds(e.detail.height)
+  },
+  onEditorKeyboard(e) {
+    if (!this._viewport) this.updateEditorBounds(e.detail.height)
+  },
+  onEditorBlur() {
+    this.setData({ editorFocused: false })
+    this.updateEditorBounds(0)
+  },
+  toggleEditor() {
+    this.setData({ editorExpanded: !this.data.editorExpanded, editorFocused: true })
+  },
+  dismissKeyboard() {
+    this.onEditorBlur()
+    if (uni.hideKeyboard) uni.hideKeyboard()
   },
   primeMusic() {
     music.start()
@@ -257,26 +320,30 @@ const definition = definePage({
       step: "ask",
       hasPrompt: !!String(this.data.question || "").trim(),
     })
+    this.updateEditorBounds(0)
   },
   closeModal() {
     if (this.data.busy || this.data.modalClosing || !this.data.modal) return
+    if (this.data.editorExpanded) return this.toggleEditor()
+    this.dismissKeyboard()
     this.setData({ modalClosing: true })
     this._modalTimer = setTimeout(() => {
       this.setData({
-      modal: false,
-      modalClosing: false,
-      step: "ask",
-      recId: "",
-      clarifyAnswer: "",
-      crisisMessage: "",
-      hasPrompt: !!String(this.data.question || "").trim(),
-    })
+        modal: false,
+        modalClosing: false,
+        step: "ask",
+        recId: "",
+        clarifyAnswer: "",
+        crisisMessage: "",
+        hasPrompt: !!String(this.data.question || "").trim(),
+      })
     }, 680)
   },
   noop() {},
   openCatalog() {
     if (this.data.busy || this.data.catalog || this.data.catalogClosing || this.data.step === "crisis") return
     if (this.missingPrompt()) return
+    this.dismissKeyboard()
     if (this._catalogTimer) clearTimeout(this._catalogTimer)
     this.setData({ catalog: true, catalogClosing: false })
     this.loadCatalog()
@@ -422,13 +489,10 @@ const definition = definePage({
     })
     navigation.open({ url: "/pages/shuffle/shuffle" })
   },
-  onQuestion(e) {
-    const question = e.detail.value
-    this.setData({ question, hasPrompt: !!String(question || "").trim() })
-  },
-  onClarify(e) {
-    const clarifyAnswer = e.detail.value
-    this.setData({ clarifyAnswer, hasPrompt: !!String(clarifyAnswer || "").trim() })
+  onPromptInput(e) {
+    const field = this.data.step === "clarify" ? "clarifyAnswer" : "question"
+    const value = e.detail.value
+    this.setData({ [field]: value, hasPrompt: !!value.trim() })
   },
   missingPrompt() {
     const asking = this.data.step === "clarify"
@@ -440,6 +504,7 @@ const definition = definePage({
   async recommend() {
     if (this.data.busy) return
     if (this.missingPrompt()) return
+    this.dismissKeyboard()
     const asking = this.data.step === "clarify"
     const text = String(asking ? this.data.clarifyAnswer : this.data.question).trim()
     this.setData({ busy: true })
@@ -774,7 +839,7 @@ export default definition
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 30;
+  z-index: 41;
   background: rgba(10, 15, 14, 0.82);
   display: flex;
   align-items: center;
@@ -785,6 +850,8 @@ export default definition
 
 .dialog {
   width: 100%;
+  max-height: calc(100% - 32rpx);
+  overflow-y: auto;
   background: #262b2a;
   border: 1px solid rgba(233, 193, 118, 0.4);
   border-radius: 32rpx;
@@ -792,11 +859,13 @@ export default definition
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 28rpx;
+  gap: 8rpx;
 }
 
 .dialog-head {
   display: flex;
+  flex-shrink: 0;
+  margin-bottom: 20rpx;
   align-items: flex-start;
   justify-content: space-between;
   gap: 20rpx;
@@ -830,27 +899,143 @@ export default definition
   flex-shrink: 0;
 }
 
-.field {
+.field-bar {
   display: flex;
-  flex-direction: column;
-  gap: 12rpx;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 16rpx;
 }
 
 .field-label {
+  flex: 1;
   font-weight: 600;
 }
 
-.area {
+.editor-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  height: 76rpx;
+  margin: 0;
+  padding: 0 8rpx;
+  color: #adcdc6;
+  font-size: 26rpx;
+}
+
+.editor-icon {
+  position: relative;
+  width: 36rpx;
+  height: 3rpx;
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+
+.editor-icon::before,
+.editor-icon::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 12rpx;
+  height: 12rpx;
+  border: solid currentColor;
+  border-width: 3rpx 3rpx 0 0;
+}
+
+.editor-icon::before {
+  left: 0;
+  transform: translateY(-50%) rotate(-135deg);
+}
+
+.editor-icon::after {
+  right: 0;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.expanded .editor-icon::before {
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.expanded .editor-icon::after {
+  transform: translateY(-50%) rotate(-135deg);
+}
+
+.clarification {
+  overflow-y: auto;
+  min-height: 44rpx;
+  max-height: 132rpx;
+}
+
+.editor-box {
   width: 100%;
   height: 200rpx;
+  min-height: 88rpx;
+  flex: 1 1 auto;
   box-sizing: border-box;
   background: #0a0f0e;
   border: 1px solid #414846;
   border-radius: 20rpx;
   padding: 24rpx;
+}
+
+.area {
+  width: 100%;
+  height: 100%;
+  background: transparent;
   color: #dfe3e1;
   font-size: 28rpx;
   line-height: 44rpx;
+}
+
+.compact-editor .dialog {
+  max-height: calc(100% - 16rpx);
+  padding: 8rpx 24rpx 16rpx;
+}
+
+.compact-editor .dialog-actions {
+  margin-top: 4rpx;
+  padding-top: 0;
+  border: 0;
+}
+
+.compact-editor .clarification {
+  max-height: 88rpx;
+}
+
+.compact-editor .editor-box {
+  padding: 12rpx 20rpx;
+}
+
+.mask.expanded {
+  padding: 0;
+  background: #1c2120;
+}
+
+.expanded .dialog {
+  height: 100%;
+  max-height: 100%;
+  padding: 16rpx 40rpx calc(24rpx + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  gap: 20rpx;
+}
+
+.expanded .field-bar {
+  border-bottom: 1px solid #414846;
+  color: #e9c176;
+}
+
+.expanded .editor-box {
+  height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.expanded .area {
+  font-size: 32rpx;
+  line-height: 52rpx;
 }
 
 .ask-ph,
@@ -860,6 +1045,8 @@ export default definition
 
 .dialog-actions {
   display: flex;
+  flex-shrink: 0;
+  margin-top: 20rpx;
   align-items: stretch;
   gap: 16rpx;
   padding-top: 12rpx;
@@ -881,13 +1068,18 @@ export default definition
   opacity: 0.45;
 }
 
+.compact-editor .dialog-actions .btn-secondary,
+.compact-editor .dialog-actions .btn-primary {
+  height: 76rpx;
+}
+
 .sheet-mask {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 40;
+  z-index: 42;
   display: flex;
   align-items: flex-end;
 }

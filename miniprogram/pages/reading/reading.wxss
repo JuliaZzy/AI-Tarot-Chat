@@ -278,6 +278,14 @@
   white-space: pre-wrap;
 }
 
+.stream-text {
+  color: #c1c8c5;
+  font-size: 15px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  text-align: justify;
+}
+
 .caret {
   color: #e9c176;
   font-size: 28rpx;

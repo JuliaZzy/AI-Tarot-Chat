@@ -1,3 +1,4 @@
+import asyncio
 from langgraph.checkpoint.memory import MemorySaver
 from time import monotonic
 
@@ -30,14 +31,22 @@ async def build_runtime() -> AppRuntime:
     langfuse_on = configure_langfuse(settings)
     engine = make_engine(settings.database_url)
     store = None
-    try:
+    factory = make_session_factory(engine)
+
+    async def prepare_database():
         await _stage("database_create_tables", create_tables(engine))
         await _stage("database_align_users", align_user_table(engine))
         await _stage("database_align_draws", align_draw_table(engine))
-        factory = make_session_factory(engine)
         async with factory() as db:
             await _stage("database_release_sessions", release_stuck_sessions(db))
+
+    async def prepare_cache():
+        nonlocal store
         store = await _stage("redis_connect", connect_store(settings.redis_url))
+
+    tasks = [asyncio.create_task(prepare_database()), asyncio.create_task(prepare_cache())]
+    try:
+        await asyncio.gather(*tasks)
         index = SpreadIndex(settings)
         await _stage("spread_index", index.prepare())
         runtime = AppRuntime(
@@ -53,6 +62,9 @@ async def build_runtime() -> AppRuntime:
         set_runtime(runtime)
         return runtime
     except BaseException:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         if store is not None:
             await store.close()
         await engine.dispose()

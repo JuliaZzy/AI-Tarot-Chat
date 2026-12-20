@@ -33,11 +33,12 @@ Page({
     nameEn: "",
     count: 0,
     groups: [],
+    locked: true,
     using: false,
   },
   onLoad(query) {
     this.deckId = (query && query.id) || ""
-    this.setData({ using: deck.current() === this.deckId, motion: "page-enter" })
+    this.setData({ motion: "page-enter" })
     this.load()
   },
   showDeck(data) {
@@ -50,7 +51,8 @@ Page({
       loadError: "",
       name: data.name || "",
       nameEn: data.name_en || "",
-      count: data.count || cards.length,
+      count: cards.length,
+      locked: deck.isLocked(this.deckId, cards.length),
       groups: groupCards(cards),
       using: deck.current() === this.deckId,
     })
@@ -76,8 +78,8 @@ Page({
     }
   },
   choose() {
-    if (!this.deckId || this.data.using) return
-    deck.choose(this.deckId)
+    if (!this.deckId || this.data.using || this.data.locked) return
+    if (!deck.choose(this.deckId, this.data.count)) return
     this.setData({ using: true })
   },
 })

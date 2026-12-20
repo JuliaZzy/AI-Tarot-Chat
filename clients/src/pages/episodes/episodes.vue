@@ -2,14 +2,16 @@
 <template>
 <view class="page">
   <nav-bar title="过往会话" :show-back="(true)" />
-  <view v-if="loading" class="empty">
-    <ritual-wait label="正在翻开过往会话" />
-  </view>
-  <view v-else-if="!episodes.length" class="empty">还没有跨次摘要。</view>
-  <view v-else class="list">
-    <view v-for="(item, index) in episodes" :key="item.id" class="card">
-      <text class="when mono">{{item.when}}</text>
-      <text class="body">{{item.summary}}</text>
+  <view :class="&quot;flow &quot; + (motion)">
+    <view v-if="loading" class="empty">
+      <ritual-wait label="正在翻开过往会话" />
+    </view>
+    <view v-else-if="!episodes.length" class="empty">还没有跨次摘要。</view>
+    <view v-else class="list">
+      <view v-for="(item, index) in episodes" :key="item.id" class="card">
+        <text class="when mono">{{item.when}}</text>
+        <text class="body">{{item.summary}}</text>
+      </view>
     </view>
   </view>
   <veil />
@@ -41,6 +43,7 @@ function present(episodes) {
 
 const definition = definePage({
   data: {
+    motion: "page-enter",
     loading: true,
     episodes: [],
   },

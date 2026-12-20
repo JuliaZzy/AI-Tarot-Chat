@@ -82,8 +82,6 @@ def check_output(
             errors.append(f"出现了没抽到的牌：{name}")
     if _EXAMPLE in text:
         errors.append("出现了示例牌")
-    if "你" in text:
-        errors.append("出现了「你」，应统一用「您」")
     return errors
 
 
@@ -101,6 +99,4 @@ def check_follow(text: str, drawn: list[str], all_names: list[str] | None = None
             errors.append(f"出现了没抽到的牌：{name}")
     if _EXAMPLE in text:
         errors.append("出现了示例牌")
-    if "你" in text:
-        errors.append("出现了「你」，应统一用「您」")
     return errors

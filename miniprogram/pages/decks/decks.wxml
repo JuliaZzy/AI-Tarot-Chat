@@ -1,44 +1,51 @@
 <view class="page">
   <nav-bar title="牌面" show-back="{{true}}" />
-  <text class="lead">点开卡片，看这一套的全部牌面。右边的小牌框打勾，抽牌、自选和旧录就换成它。</text>
-  <view wx:if="{{!decks.length}}" class="card muted">牌面列表暂时打不开。</view>
-  <view wx:else class="deck-list">
-    <view
-      wx:for="{{decks}}"
-      wx:key="id"
-      class="deck-card {{item.id === deckId ? 'on' : ''}}"
-      data-id="{{item.id}}"
-      hover-class="held"
-      hover-stay-time="70"
-      bindtap="openDeck"
-    >
-      <view class="corn tl"></view>
-      <view class="corn tr"></view>
-      <view class="corn bl"></view>
-      <view class="corn br"></view>
-      <view class="plate">
-        <card-face src="{{item.preview}}" name="{{item.name}}" bare="{{true}}" />
-        <view class="corn sm tl"></view>
-        <view class="corn sm tr"></view>
-        <view class="corn sm bl"></view>
-        <view class="corn sm br"></view>
-      </view>
-      <view class="deck-copy">
-        <text class="deck-name serif">{{item.name}}</text>
-        <text class="deck-en">{{item.nameEn}}</text>
-        <text class="deck-meta mono">{{item.cards}} 张</text>
-      </view>
+  <view class="flow {{motion}}">
+    <text class="lead">点开牌组预览牌面。勾选右侧小牌框，抽牌、自选和旧录就会使用这套牌。牌面不全的牌组仅供预览。</text>
+    <view wx:if="{{!decks.length}}" class="card muted">牌面列表暂时打不开。</view>
+    <view wx:else class="deck-list">
       <view
-        class="check {{item.id === deckId ? 'on' : ''}}"
+        wx:for="{{decks}}"
+        wx:key="id"
+        class="deck-card {{item.id === deckId ? 'on' : ''}}"
         data-id="{{item.id}}"
-        catchtap="chooseDeck"
         hover-class="held"
         hover-stay-time="70"
+        bindtap="openDeck"
       >
-        <view class="check-box">
-          <text wx:if="{{item.id === deckId}}" class="tick">✓</text>
+        <view class="corn tl"></view>
+        <view class="corn tr"></view>
+        <view class="corn bl"></view>
+        <view class="corn br"></view>
+        <view class="plate">
+          <card-face src="{{item.preview}}" name="{{item.name}}" bare="{{true}}" />
+          <view class="corn sm tl"></view>
+          <view class="corn sm tr"></view>
+          <view class="corn sm bl"></view>
+          <view class="corn sm br"></view>
         </view>
-        <text class="check-label">{{item.id === deckId ? '使用中' : '选用'}}</text>
+        <view class="deck-copy">
+          <text class="deck-name serif">{{item.name}}</text>
+          <text class="deck-en">{{item.nameEn}}</text>
+          <text class="deck-meta mono">{{item.cards}}{{item.locked ? '/78' : ''}} 张</text>
+        </view>
+        <view wx:if="{{item.locked}}" class="check">
+          <view class="deck-lock"></view>
+          <text class="check-label">仅预览</text>
+        </view>
+        <view
+          wx:else
+          class="check {{item.id === deckId ? 'on' : ''}}"
+          data-id="{{item.id}}"
+          catchtap="chooseDeck"
+          hover-class="held"
+          hover-stay-time="70"
+        >
+          <view class="check-box">
+            <text wx:if="{{item.id === deckId}}" class="tick">✓</text>
+          </view>
+          <text class="check-label">{{item.id === deckId ? '使用中' : '选用'}}</text>
+        </view>
       </view>
     </view>
   </view>

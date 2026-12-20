@@ -75,8 +75,8 @@
       </view>
       <view class="bubble theirs">
         <text class="who">占卜师</text>
-        <rich-text v-if="item.content" class="rich" :nodes="(item.nodes)" />
-        <text v-if="item.pending" class="caret">▍</text>
+        <text v-if="item.pending" class="stream-text">{{item.content}}<text class="caret">▍</text></text>
+        <rich-text v-else-if="item.content" class="rich" :nodes="(item.nodes)" />
       </view>
     </view>
   </view>
@@ -324,6 +324,10 @@ const definition = definePage({
     this.scrollFollow()
     const paint = (text, pending) => {
       if (this._left) return
+      if (pending) {
+        this.setData({ [`followups[${index}].content`]: text })
+        return
+      }
       this.setData({
         [`followups[${index}].content`]: text,
         [`followups[${index}].nodes`]: text ? toNodes(text, { color: "#c1c8c5" }) : [],
@@ -339,6 +343,7 @@ const definition = definePage({
       })
       this._followTask = task
       const data = await task.done
+      if (this._left) return
       const text = (data && data.content) || ""
       paint(text, false)
       this.remember(this.data.followups.map((item) => (
@@ -647,6 +652,14 @@ export default definition
   font-size: 28rpx;
   line-height: 44rpx;
   white-space: pre-wrap;
+}
+
+.stream-text {
+  color: #c1c8c5;
+  font-size: 15px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  text-align: justify;
 }
 
 .caret {

@@ -12,9 +12,14 @@
       <view class="head">
         <view class="head-copy">
           <text class="title serif">{{name}}</text>
-          <text class="sub">{{nameEn}} · {{count}} 张</text>
+          <text class="sub">{{nameEn}} · {{count}}{{locked ? '/78' : ''}} 张</text>
+          <text wx:if="{{locked}}" class="sub">牌面不全，暂时无法选用。</text>
         </view>
-        <view class="check {{using ? 'on' : ''}}" catchtap="choose" hover-class="held" hover-stay-time="70">
+        <view wx:if="{{locked}}" class="check">
+          <view class="deck-lock"></view>
+          <text class="check-label">仅预览</text>
+        </view>
+        <view wx:else class="check {{using ? 'on' : ''}}" catchtap="choose" hover-class="held" hover-stay-time="70">
           <view class="check-box">
             <text wx:if="{{using}}" class="tick">✓</text>
           </view>

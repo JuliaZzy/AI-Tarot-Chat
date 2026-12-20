@@ -81,6 +81,11 @@ const pageData = {
   question: "",
   hasPrompt: false,
   modal: false,
+  editorExpanded: false,
+  editorFocused: false,
+  editorTop: 0,
+  keyboardInset: 0,
+  compactEditor: false,
   step: "ask",
   recId: "",
   clarifyQuestion: "",
@@ -105,6 +110,61 @@ Page({
   onLoad() {
     navigation.reset()
     tabSlide.prepare(this)
+    if (typeof window !== "undefined" && window.visualViewport) {
+      this._viewport = window.visualViewport
+      this._viewportChanged = () => this.updateEditorBounds()
+      this._viewport.addEventListener("resize", this._viewportChanged)
+      this._viewport.addEventListener("scroll", this._viewportChanged)
+    }
+  },
+  onResize() {
+    this.updateEditorBounds()
+  },
+  onUnload() {
+    clearTimeout(this._modalTimer)
+    clearTimeout(this._catalogTimer)
+    if (this._viewport) {
+      this._viewport.removeEventListener("resize", this._viewportChanged)
+      this._viewport.removeEventListener("scroll", this._viewportChanged)
+    }
+  },
+  updateEditorBounds(height = this.data.keyboardInset) {
+    if (!this.data.modal || this.data.modalClosing) return
+    const viewport = this._viewport
+    let editorTop, keyboardInset, compactEditor
+    if (viewport) {
+      // The WebView may already resize the layout or pan it to the caret.
+      editorTop = Math.max(0, Math.round(viewport.offsetTop))
+      keyboardInset = Math.max(0, Math.round(window.innerHeight - viewport.height - editorTop))
+      compactEditor = viewport.height < Math.min(window.innerWidth, 480)
+    } else {
+      const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
+      const menu = wx.getMenuButtonBoundingClientRect && wx.getMenuButtonBoundingClientRect()
+      editorTop = (menu && menu.bottom) || info.statusBarHeight || 0
+      keyboardInset = Math.max(0, Number(height) || 0)
+      compactEditor = info.windowHeight - editorTop - keyboardInset < info.windowWidth
+    }
+    if (editorTop !== this.data.editorTop || keyboardInset !== this.data.keyboardInset || compactEditor !== this.data.compactEditor) {
+      this.setData({ editorTop, keyboardInset, compactEditor })
+    }
+  },
+  onEditorFocus(e) {
+    this.setData({ editorFocused: true })
+    this.updateEditorBounds(e.detail.height)
+  },
+  onEditorKeyboard(e) {
+    if (!this._viewport) this.updateEditorBounds(e.detail.height)
+  },
+  onEditorBlur() {
+    this.setData({ editorFocused: false })
+    this.updateEditorBounds(0)
+  },
+  toggleEditor() {
+    this.setData({ editorExpanded: !this.data.editorExpanded, editorFocused: true })
+  },
+  dismissKeyboard() {
+    this.onEditorBlur()
+    if (wx.hideKeyboard) wx.hideKeyboard()
   },
   primeMusic() {
     music.start()
@@ -124,26 +184,30 @@ Page({
       step: "ask",
       hasPrompt: !!String(this.data.question || "").trim(),
     })
+    this.updateEditorBounds(0)
   },
   closeModal() {
     if (this.data.busy || this.data.modalClosing || !this.data.modal) return
+    if (this.data.editorExpanded) return this.toggleEditor()
+    this.dismissKeyboard()
     this.setData({ modalClosing: true })
     this._modalTimer = setTimeout(() => {
       this.setData({
-      modal: false,
-      modalClosing: false,
-      step: "ask",
-      recId: "",
-      clarifyAnswer: "",
-      crisisMessage: "",
-      hasPrompt: !!String(this.data.question || "").trim(),
-    })
+        modal: false,
+        modalClosing: false,
+        step: "ask",
+        recId: "",
+        clarifyAnswer: "",
+        crisisMessage: "",
+        hasPrompt: !!String(this.data.question || "").trim(),
+      })
     }, 680)
   },
   noop() {},
   openCatalog() {
     if (this.data.busy || this.data.catalog || this.data.catalogClosing || this.data.step === "crisis") return
     if (this.missingPrompt()) return
+    this.dismissKeyboard()
     if (this._catalogTimer) clearTimeout(this._catalogTimer)
     this.setData({ catalog: true, catalogClosing: false })
     this.loadCatalog()
@@ -289,13 +353,10 @@ Page({
     })
     navigation.open({ url: "/pages/shuffle/shuffle" })
   },
-  onQuestion(e) {
-    const question = e.detail.value
-    this.setData({ question, hasPrompt: !!String(question || "").trim() })
-  },
-  onClarify(e) {
-    const clarifyAnswer = e.detail.value
-    this.setData({ clarifyAnswer, hasPrompt: !!String(clarifyAnswer || "").trim() })
+  onPromptInput(e) {
+    const field = this.data.step === "clarify" ? "clarifyAnswer" : "question"
+    const value = e.detail.value
+    this.setData({ [field]: value, hasPrompt: !!value.trim() })
   },
   missingPrompt() {
     const asking = this.data.step === "clarify"
@@ -307,6 +368,7 @@ Page({
   async recommend() {
     if (this.data.busy) return
     if (this.missingPrompt()) return
+    this.dismissKeyboard()
     const asking = this.data.step === "clarify"
     const text = String(asking ? this.data.clarifyAnswer : this.data.question).trim()
     this.setData({ busy: true })

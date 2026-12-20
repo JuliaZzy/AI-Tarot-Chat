@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from functools import lru_cache
 
 from langchain_openai import ChatOpenAI
@@ -7,6 +7,7 @@ from langchain_openai import ChatOpenAI
 from app.core.config import get_settings
 
 _slot: asyncio.Semaphore | None = None
+_background: asyncio.Semaphore | None = None
 
 
 def model_for(role: str) -> str:
@@ -48,12 +49,16 @@ def current_llm(config=None, *, temperature: float | None = None, role: str = "r
 
 
 @asynccontextmanager
-async def llm_slot():
-    global _slot
+async def llm_slot(*, background: bool = False):
+    global _slot, _background
     if _slot is None:
-        _slot = asyncio.Semaphore(get_settings().llm_max_concurrency)
-    await _slot.acquire()
-    try:
+        limit = get_settings().llm_max_concurrency
+        _slot = asyncio.Semaphore(limit)
+        _background = asyncio.Semaphore(max(1, limit // 4))
+    async with AsyncExitStack() as stack:
+        # Acquire the smaller gate first. Queued summaries must not consume
+        # any of the shared slots while waiting for background capacity.
+        if background:
+            await stack.enter_async_context(_background)
+        await stack.enter_async_context(_slot)
         yield
-    finally:
-        _slot.release()

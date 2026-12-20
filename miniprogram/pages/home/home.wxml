@@ -56,44 +56,59 @@
   </view>
   <tab-bar current="ask" />
 
-  <view class="mask {{modalClosing ? 'closing' : ''}}" wx:if="{{modal || modalClosing}}" bindtap="closeModal">
+  <view
+    wx:if="{{modal || modalClosing}}"
+    class="mask {{modalClosing ? 'closing' : ''}} {{editorExpanded ? 'expanded' : ''}} {{compactEditor ? 'compact-editor' : ''}}"
+    style="padding-top: {{editorTop ? editorTop + 'px' : 'env(safe-area-inset-top)'}}; padding-bottom: {{keyboardInset}}px;"
+    bindtap="closeModal"
+  >
     <view class="dialog" catchtap="noop">
-      <view class="dialog-head">
+      <view class="dialog-head" wx:if="{{step === 'crisis' || (!editorExpanded && !compactEditor)}}">
         <view class="dialog-copy">
           <text class="kicker mono">{{step === 'clarify' ? 'STEP 02 · 补充说明' : 'STEP 01 · 问卜启示'}}</text>
           <text class="dialog-title serif">{{step === 'clarify' ? '再告诉我一点' : step === 'crisis' ? '先停在这里' : '输入你想了解的内容'}}</text>
-          <text wx:if="{{step !== 'ask'}}" class="dialog-desc">{{step === 'clarify' ? clarifyQuestion : crisisMessage}}</text>
+          <text wx:if="{{step === 'crisis'}}" class="dialog-desc">{{crisisMessage}}</text>
         </view>
         <view class="close" hover-class="pressed" bindtap="closeModal">×</view>
       </view>
 
-      <block wx:if="{{step === 'ask'}}">
-        <view class="field">
-          <text class="field-label">你的困惑或问题</text>
+      <block wx:if="{{step !== 'crisis'}}">
+        <view class="field-bar">
+          <text class="field-label">{{step === 'clarify' ? '你的补充' : '你的困惑或问题'}}</text>
+          <button
+            class="editor-toggle"
+            hover-class="pressed"
+            aria-label="{{editorExpanded ? '收起全屏编辑' : '展开全屏编辑'}}"
+            bindtap="toggleEditor"
+          >
+            <view class="editor-icon"></view>
+            <text>{{editorExpanded ? '收起' : '展开'}}</text>
+          </button>
+          <view wx:if="{{compactEditor && !editorExpanded}}" class="close" hover-class="pressed" bindtap="closeModal">×</view>
+        </view>
+        <view wx:if="{{step === 'clarify'}}" class="dialog-desc clarification">{{clarifyQuestion}}</view>
+        <view class="editor-box">
           <textarea
             class="area"
             maxlength="1000"
-            value="{{question}}"
-            placeholder="描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境"
+            fixed="{{true}}"
+            adjust-position="{{false}}"
+            hold-keyboard="{{true}}"
+            show-confirm-bar="{{false}}"
+            focus="{{editorFocused}}"
+            value="{{step === 'clarify' ? clarifyAnswer : question}}"
+            aria-label="{{step === 'clarify' ? '你的补充' : '你的困惑或问题'}}"
+            placeholder="{{step === 'clarify' ? '用一两句话说说你更想了解的部分……' : '描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境'}}"
             placeholder-class="ask-ph"
-            bindinput="onQuestion"
+            bindinput="onPromptInput"
+            bindfocus="onEditorFocus"
+            bindblur="onEditorBlur"
+            bindkeyboardheightchange="onEditorKeyboard"
           />
         </view>
       </block>
 
-      <view class="field" wx:if="{{step === 'clarify'}}">
-        <text class="field-label">你的补充</text>
-        <textarea
-          class="area"
-          maxlength="1000"
-          value="{{clarifyAnswer}}"
-          placeholder="用一两句话说说你更想了解的部分……"
-          placeholder-class="ph"
-          bindinput="onClarify"
-        />
-      </view>
-
-      <view class="dialog-actions" wx:if="{{step !== 'crisis'}}">
+      <view class="dialog-actions" wx:if="{{step !== 'crisis' && !editorExpanded}}">
         <button class="btn-secondary {{hasPrompt ? '' : 'idle'}}" hover-class="{{hasPrompt ? 'pressed' : ''}}" bindtap="openCatalog">选择牌阵</button>
         <button class="btn-primary {{hasPrompt ? '' : 'idle'}}" hover-class="{{hasPrompt ? 'pressed' : ''}}" disabled="{{busy}}" bindtap="recommend">
           <text>✦</text>

@@ -45,7 +45,7 @@ async def summarize_turn(session_id: str, user_id: str, question: str, answer: s
     config = graph_config(thread_id=f"summary:{session_id}", user_id=user_id, session_id=session_id, name="summary")
     prompt = f"{SUMMARY_PROMPT}\n\n问题：{question}\n牌面：{brief or '无'}\n解读：{answer}"
     try:
-        async with llm_slot():
+        async with llm_slot(background=True):
             response = await llm.ainvoke([HumanMessage(content=prompt)], model_run_config(config))
         text = message_text(response.content).strip()[:400]
         if len(text) < 10:

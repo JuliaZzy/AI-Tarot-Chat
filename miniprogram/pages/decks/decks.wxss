@@ -2,6 +2,10 @@
   min-height: 100vh;
   padding: 8rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+}
+
+.page,
+.flow {
   display: flex;
   flex-direction: column;
   gap: 20rpx;

@@ -27,6 +27,7 @@ function present(facts) {
 
 Page({
   data: {
+    motion: "page-enter",
     loading: true,
     facts: [],
   },

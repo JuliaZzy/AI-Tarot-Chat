@@ -40,15 +40,16 @@ def test_question_and_card_meaning_are_data():
     assert "牌位：" not in user
     assert "<牌面资料>" in user
     assert "牌：愚人\u3000正位" in user
-    assert "牌义（正位）：您正站在一个新的起点" in user
+    assert "牌义（正位）：你正站在一个新的起点" in user
     assert "好奇心本身就是资格" in user
     assert "本话题（事业）" in user
-    assert "你正站在" not in user
+    assert "您正站在" not in user
     assert "注意：" not in user
     assert "这个月" in user
     assert messages[1].content == "之前的问题"
-    assert "结合用户" not in system
-    assert address_reader("结合用户目前的情况来看") == "结合您目前的情况来看"
+    assert "用「你提到」或「就你现在的情况」" in system
+    assert address_reader("结合用户目前的情况来看") == "结合你目前的情况来看"
+    assert address_reader("您可以和你们的朋友聊聊。") == "你可以和你们的朋友聊聊。"
 
 
 def test_reversed_block_keeps_both_readings_and_hides_missing_note():
@@ -66,9 +67,9 @@ def test_reversed_block_keeps_both_readings_and_hides_missing_note():
         "牌面画面：五个年轻人各自挥舞着权杖，像在互相较量，谁也不让谁。\n"
         "牌义（逆位·过度）：为争而争，把力气耗在没有结论的争论里。\n"
         "牌义（逆位·受阻）：回避冲突，把不满压在心里，内耗严重。\n"
-        "本话题（事业）：退出一场没有结论的争辩，回到您自己的任务。\n"
-        "安抚角度：吵不赢也没关系，您不必赢下每一场。\n"
-        "可延伸的追问：哪场争论其实可以不参加？｜您一直回避的话是什么？\n"
+        "本话题（事业）：退出一场没有结论的争辩，回到你自己的任务。\n"
+        "安抚角度：吵不赢也没关系，你不必赢下每一场。\n"
+        "可延伸的追问：哪场争论其实可以不参加？｜你一直回避的话是什么？\n"
         "归属：火元素 · 冲突\n"
         "</牌面资料>"
     )
@@ -118,7 +119,7 @@ def test_full_reading_drops_ready_made_lines_and_keeps_one_sentence():
     assert "可延伸的追问" not in user
     assert "本话题" not in user
     assert "好奇心本身就是资格" not in user
-    assert "牌义（正位）：您正站在一个新的起点，手里的东西不多，但足够出发。" in user
+    assert "牌义（正位）：你正站在一个新的起点，手里的东西不多，但足够出发。" in user
     assert "牌义（逆位·过度）：为争而争，把力气耗在没有结论的争论里。" in user
     choice, _positions = render_spread_block(SPREADS["two_choice"], False, "career")
     assert "先比较选择A和选择B的结果牌" in choice
@@ -166,9 +167,9 @@ def test_spread_field_overrides_topic_and_keeps_plural_you():
         ],
     )
     plan, _positions = render_spread_block(SPREADS["partner_view"], False, "career")
-    assert "您怎么看" in plan
+    assert "你怎么看" in plan
     assert "你们之间" in plan
-    assert "你怎么看" not in plan
+    assert "您怎么看" not in plan
     assert "注意：" in plan
     assert plan.index("整体写法：") < plan.index("注意：")
 
@@ -253,15 +254,15 @@ def test_imagery_phrase_must_appear_inside_its_own_section():
     assert check_output(kept, 2, names, names, imagery_keys=keys) == []
 
 
-def test_check_output_rejects_extra_cards_example_and_informal_you():
+def test_check_output_rejects_extra_cards_and_examples_but_accepts_direct_address():
     names = ["愚人", "权杖五", "力量", "塔"]
-    ok = "## 解牌\n### 01\n愚人正位的画面。\n\n就您的情况来看。\n## 整体\n一句。\n## 建议与反思\n- 一件小事"
+    ok = "## 解牌\n### 01\n愚人正位的画面。\n\n就你的情况来看。\n## 整体\n一句。\n## 建议与反思\n- 一件小事"
     assert check_output(ok, 1, ["愚人"], names) == []
     assert check_output(ok + "\n需要一点力量。", 1, ["愚人"], names) == []
     extra = check_output(ok + "\n权杖五逆位也在说。", 1, ["愚人"], names)
     assert any("权杖五" in item for item in extra)
     assert any("示例牌" in item for item in check_output(ok + "示例牌", 1, ["愚人"], names))
-    assert any("你" in item for item in check_output(ok + "你看", 1, ["愚人"], names))
+    assert check_output(ok + "你看，你们可以聊聊。", 1, ["愚人"], names) == []
     heads = check_output("## 解牌\n### 01\n### 02\n", 1, ["愚人"], names)
     assert any("小节" in item for item in heads)
 
@@ -496,7 +497,7 @@ def test_followup_reinjects_drawn_cards_without_the_reading_skeleton():
     assert "<牌面资料>" not in user
     assert "<已抽到的牌>" in user
     assert "01 过去：权杖五 逆位（过度读法：为争而争，把力气耗在没有结论的争论里。；受阻读法：回避冲突，把不满压在心里，内耗严重。）" in user
-    assert "02 现在：愚人 正位（您正站在一个新的起点" in user
+    assert "02 现在：愚人 正位（你正站在一个新的起点" in user
     assert "<求助信息>" in user
     assert "12356" in user
     assert "400-161-9995" not in user
@@ -515,7 +516,7 @@ def test_followup_reinjects_drawn_cards_without_the_reading_skeleton():
 
 def test_follow_check_allows_care_and_quoted_cards_only():
     names = ["愚人", "权杖五", "力量"]
-    ok = "就您说的，这张「愚人」只是一个视角。需要一点力量。"
+    ok = "就你说的，这张「愚人」只是一个视角。需要一点力量。"
     assert check_follow(ok, ["愚人"], names) == []
     assert check_follow("力量这两个字可以出现。", ["愚人"], names) == []
     assert any("标题" in item for item in check_follow("## 解牌\n您看。", ["愚人"], names))

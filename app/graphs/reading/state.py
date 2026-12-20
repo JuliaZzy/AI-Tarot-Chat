@@ -6,6 +6,7 @@ class ReadingState(TypedDict, total=False):
     session_id: str
     question: str
     draw_id: str | None
+    online_pick: dict | None
     draw: dict | None
     prior_draw: dict | None
     follow: bool

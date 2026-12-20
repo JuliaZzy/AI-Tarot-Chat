@@ -85,6 +85,27 @@ button::after {
   color: #8b9290;
 }
 
+.deck-lock {
+  position: relative;
+  width: 32rpx;
+  height: 24rpx;
+  margin: 26rpx 0 14rpx;
+  border: 3rpx solid #8b9290;
+  border-radius: 6rpx;
+}
+
+.deck-lock::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 4rpx;
+  width: 18rpx;
+  height: 16rpx;
+  border: 3rpx solid #8b9290;
+  border-bottom: 0;
+  border-radius: 12rpx 12rpx 0 0;
+}
+
 .page-enter {
   animation: rise-in 780ms cubic-bezier(0.4, 0, 0.15, 1);
 }

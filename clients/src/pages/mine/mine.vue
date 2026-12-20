@@ -91,9 +91,7 @@ const definition = definePage({
       name: item.name,
       cards: item.cards,
     }))
-    const known = decks.some((item) => item.id === deck.current())
-    if (!known && decks[0]) deck.choose(decks[0].id)
-    const deckId = deck.current()
+    const deckId = deck.current(decks)
     this.setData({ decks, deckId, deckLine: deckLine(decks, deckId) })
   },
   showMemory(memory) {

@@ -11,6 +11,12 @@ def make_engine(url: str) -> AsyncEngine:
         kwargs["connect_args"] = {"check_same_thread": False}
         if ":memory:" in url:
             kwargs["poolclass"] = StaticPool
+    elif url.startswith("postgresql+asyncpg:"):
+        # Keep the existing 15-connection ceiling, but retain more warm
+        # connections for parallel reads. Prefer recently used tunnel sockets.
+        kwargs.update(pool_size=10, max_overflow=5, pool_use_lifo=True,
+                      pool_timeout=5, pool_recycle=300,
+                      connect_args={"timeout": 8, "command_timeout": 12})
     engine = create_async_engine(url, **kwargs)
     if url.startswith("sqlite"):
 

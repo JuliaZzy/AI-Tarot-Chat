@@ -81,7 +81,7 @@ async def summarize_and_extract(state: dict, config) -> dict:
     last_error = "unknown"
     for _ in range(2):
         try:
-            result = await ainvoke_structured(llm, ConsolidationResult, prompt, config)
+            result = await ainvoke_structured(llm, ConsolidationResult, prompt, config, background=True)
             summary = result.summary.strip()
             if len(summary) < 20:
                 raise ValueError("short summary")
