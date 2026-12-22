@@ -256,28 +256,108 @@ async def test_reading_stream_and_recommend(client, runtime):
     assert resumed.status_code == 200, resumed.text
     assert resumed.json()["status"] == "ok"
     assert resumed.json()["recommendations"]
-    assert resumed.json()["focus"] == "帮我看看；我想看我们的关系"
+    assert resumed.json()["focus"] == resumed.json()["intent"]["short_question"] == "帮我看看；我想看我们的关系"
+
+
+async def test_skipping_clarification_still_ends_the_recommendation(client, runtime):
+    from tests.fakes import FakeLLM
+
+    runtime.llm = FakeLLM(clarify=True)
+    first = await client.post("/spreads/recommend", json={"question": "帮我看看"})
+    assert first.json()["status"] == "need_clarification"
+    resumed = await client.post(f"/spreads/recommend/{first.json()['rec_id']}/resume", json={"answer": ""})
+    data = resumed.json()
+    assert data["status"] == "ok" and data["recommendations"]
+    assert data["intent"]["needs_clarification"] is False
+    assert data["intent"]["clarification_question"] is None
+    assert data["focus"] == "帮我看看"
+    [(_, first_prompt), (_, second_prompt)] = runtime.llm.structured_requests
+    assert "只有下面两种情况" in first_prompt and "只有下面两种情况" not in second_prompt
+    assert "不要再追问" in second_prompt and "照抄原文" in second_prompt
 
 
 @pytest.mark.parametrize("length", [20, 21, 25, 26])
-async def test_focus_compresses_only_questions_over_25_characters(client, monkeypatch, length):
-    import app.api.spreads as spreads_api
+async def test_focus_compresses_only_questions_over_25_characters(client, runtime, length):
+    from tests.fakes import FakeLLM
 
     question = "未来三个月我应该如何调整工作方向才能获得更好的发展机会"[:length]
     assert len(question) == length
     summary = "我该如何调整工作方向并获得更好发展"
-    calls = []
-
-    async def summarize(state, config):
-        calls.append(state["question"])
-        return {"intent": {"short_question": summary}}
-
-    monkeypatch.setattr(spreads_api, "understand_intent", summarize)
+    runtime.llm = FakeLLM(short_question=summary)
     response = await client.post("/spreads/focus", json={"question": question})
     assert response.status_code == 200, response.text
     assert response.json() == {"status": "ok", "focus": summary if length > 25 else question}
-    assert calls == ([question] if length > 25 else [])
-    assert 15 <= len(summary) <= 20
+    assert runtime.llm.calls == int(length > 25)
+    if length > 25:
+        [(schema, prompt)] = runtime.llm.structured_requests
+        assert list(schema["properties"]) == ["short_question"]
+        field = schema["properties"]["short_question"]
+        assert (field["minLength"], field["maxLength"]) == (1, 25)
+        assert "尽量 15 到 20 个字" in prompt and "不要为了凑字数添加内容" in prompt
+        assert "question_type" not in prompt and "spread_id" not in prompt and "two_choice" not in prompt
+
+
+@pytest.mark.parametrize("question", ["我该怎么选？", "明天  我该留意什么？", "字" * 25, "字" * 26])
+async def test_recommend_combines_intent_focus_and_choice(client, runtime, question):
+    from app.recommend.index import catalog_text
+    from tests.fakes import FakeLLM
+
+    summary = "我该留在原公司还是接受外地的工作？"
+    runtime.llm = FakeLLM(short_question=question if len(question) <= 25 else summary)
+    response = await client.post("/spreads/recommend", json={"question": question})
+    data = response.json()
+    assert data["focus"] == data["intent"]["short_question"] == (question if len(question) <= 25 else summary)
+    assert data["recommendations"]
+    assert runtime.llm.calls == 1
+    [(schema, prompt)] = runtime.llm.structured_requests
+    assert set(schema["required"]) == {"intent", "items"}
+    intent = schema["$defs"]["Intent"]
+    assert "short_question" in intent["required"]
+    field = intent["properties"]["short_question"]
+    assert (field["minLength"], field["maxLength"]) == (1, 25)
+    assert ("照抄原文" in prompt) == (len(question) <= 25)
+    assert ("尽量 15 到 20 个字" in prompt) == (len(question) > 25)
+    assert "先按上面的规则判断 intent，再根据判断结果对照目录选牌阵" in prompt
+    assert "needs_clarification 为 true 时，items 返回空数组；为 false 时，选 2 到 3 个" in prompt
+    assert schema["properties"]["items"].get("minItems", 0) == 0
+    assert "question_type" in prompt and "怎么选" in prompt
+    assert prompt.count(catalog_text()) == prompt.count(question) == 1
+
+
+@pytest.mark.parametrize("endpoint", ["/spreads/recommend", "/spreads/focus"])
+@pytest.mark.parametrize("summary", ["我该去外地工作吗？", "我应该留在现在的公司，还是接受去外地工作的邀请？"])
+async def test_focus_length_target_does_not_trigger_retry(client, runtime, endpoint, summary):
+    from tests.fakes import FakeLLM
+
+    assert len(summary) < 15 or 20 < len(summary) <= 25
+    runtime.llm = FakeLLM(short_question=summary)
+    question = "我在这家公司已经工作了很多年，和同事相处也很愉快，但现在有个外地的机会，我该走还是留？"
+    response = await client.post(endpoint, json={"question": question})
+    assert response.json()["focus"] == summary
+    assert runtime.llm.calls == 1
+
+
+@pytest.mark.parametrize("invalid", [None, "  ", "字" * 26, "我在这家公司已经工作了很多年，和同事"])
+async def test_bad_summary_does_not_retry_or_discard_intent(client, runtime, invalid):
+    from tests.fakes import FakeLLM
+
+    question = "我在这家公司已经工作了很多年，和同事相处也很愉快。" * 12 + "我该留在原公司还是去外地工作？"
+    runtime.llm = FakeLLM(short_question=invalid)
+    response = await client.post("/spreads/recommend", json={"question": question})
+    data = response.json()
+    assert data["focus"] == data["intent"]["short_question"] == "我该留在原公司还是去外地工作？"
+    assert data["intent"]["topic"] == "relationship"
+    assert data["recommendations"]
+    assert runtime.llm.calls == 1
+
+
+async def test_manual_long_question_never_retries_or_slices(client, runtime):
+    question = "我在这家公司已经工作了很多年，和同事相处也很愉快，但现在有个外地的机会，我该走还是留？"
+    response = await client.post("/spreads/focus", json={"question": question})
+    focus = response.json()["focus"]
+    assert 1 <= len(focus.strip()) <= 25
+    assert not question.startswith(focus)
+    assert runtime.llm.calls == 1
 
 
 async def test_cut_takes_the_top_card_as_significator():

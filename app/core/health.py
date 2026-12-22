@@ -10,13 +10,19 @@ log = structlog.get_logger()
 
 
 async def dependency_health(runtime) -> dict[str, str]:
+    database_stage = 'acquire'
+
     async def database():
+        nonlocal database_stage
         started = monotonic()
         async with runtime.engine.connect() as connection:
             acquired = monotonic()
+            database_stage = 'query'
             await connection.execute(text('SELECT 1'))
-            log.info('database_probe', acquire_ms=round((acquired - started) * 1000),
-                     query_ms=round((monotonic() - acquired) * 1000))
+            queried = monotonic()
+            database_stage = 'release'
+        log.info('database_probe', acquire_ms=round((acquired - started) * 1000),
+                 query_ms=round((queried - acquired) * 1000), release_ms=round((monotonic() - queried) * 1000))
 
     async def cache():
         if not await runtime.store.ping():
@@ -31,6 +37,7 @@ async def dependency_health(runtime) -> dict[str, str]:
             return name, 'ok'
         except Exception as exc:
             log.warning('dependency_unavailable', dependency=name, error=type(exc).__name__,
+                        stage=database_stage if name == 'database' else 'ping',
                         elapsed_ms=round((monotonic() - started) * 1000))
             return name, 'unavailable'
 

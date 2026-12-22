@@ -149,5 +149,71 @@ function splitCardNotes(section, cards) {
   return []
 }
 
-export { parseReading, splitCardNotes, separateCardReading }
-export default {  parseReading, splitCardNotes, separateCardReading  }
+// SSE snapshots contain the completed cards in order, then the overall text.
+// The final answer is authoritative, even if the connection missed every preview.
+function readingStages(cards, paint, finish) {
+  let visible = 0
+  let sections = []
+  let nextAt = 0
+  let timer = null
+  let final = null
+  let stopped = false
+
+  function drain() {
+    if (stopped || timer !== null) return
+    if (visible < sections.length) {
+      const delay = nextAt - Date.now()
+      if (delay > 0) {
+        timer = setTimeout(() => { timer = null; drain() }, delay)
+        return
+      }
+      paint(visible, sections[visible])
+      visible += 1
+      nextAt = Date.now() + 360
+      drain()
+    } else if (final) {
+      stopped = true
+      finish(final)
+    }
+  }
+
+  return {
+    update(snapshot) {
+      if (stopped || final || snapshot.length <= sections.length) return
+      sections = snapshot
+      drain()
+    },
+    complete(result) {
+      if (stopped) return
+      const parsed = parseReading(result.content)
+      const notes = splitCardNotes(parsed.cards, cards)
+      if (!parsed.overall || notes.length !== cards.length) {
+        // A care reply has no cards. Put it directly in the summary slot.
+        clearTimeout(timer)
+        stopped = true
+        for (let i = 0; i < Math.min(visible, cards.length); i++) paint(i, "")
+        paint(cards.length, parsed.raw)
+        finish(result)
+        return
+      }
+      // Numbered sections can arrive out of order. Match the slots used by the card faces.
+      notes.sort((a, b) => a.index - b.index)
+      const approved = [...notes.map((note) => note.text), parsed.overall, parsed.advice.join("\n\n")].filter(Boolean)
+      // A validated rewrite can change earlier blocks. Patch them in place,
+      // without replaying their animations or resetting the reader's folds.
+      for (let i = 0; i < visible; i++) {
+        if (sections[i] !== approved[i]) paint(i, approved[i] || "")
+      }
+      sections = approved
+      final = result
+      drain()
+    },
+    stop() {
+      stopped = true
+      clearTimeout(timer)
+    },
+  }
+}
+
+export { parseReading, splitCardNotes, separateCardReading, readingStages }
+export default {  parseReading, splitCardNotes, separateCardReading, readingStages  }

@@ -1,7 +1,10 @@
 from datetime import date, datetime, timezone
 
+import pytest
+
+from app.domain.errors import PromptError
 from app.domain.spreads import SPREADS, ask_date
-from app.llm.guard import check_follow, check_output, strip_care_marker
+from app.llm.guard import check_follow, check_output, missing_imagery, strip_care_marker
 
 from app.llm.prompting import CRISIS_TEMPLATE, build_messages, card_lines, reading_layout, render_spread_block, resolve_cards, system_for
 from app.llm.text import address_reader
@@ -245,13 +248,12 @@ def test_imagery_phrase_must_appear_inside_its_own_section():
     names = ["圣杯四", "权杖十"]
     keys = ["没有注意到", "背着一捆"]
     missing = (
-        "## 解牌\n### 01\n姿态松动了。\n### 02\n背着一捆十根权杖。\n"
-        "## 整体\n没有注意到。\n## 建议与反思\n- 小事"
+        "## 解牌\n### 01\n姿态松动了。\n### 02\n背着一捆十根权杖。\n## 整体\n没有注意到。\n## 建议与反思\n- 小事"
     )
-    errors = check_output(missing, 2, names, names, imagery_keys=keys)
-    assert any("01" in item and "没有注意到" in item for item in errors)
+    assert check_output(missing, 2, names, names) == []
+    assert missing_imagery(missing, keys) == [1]
     kept = missing.replace("姿态松动了。", "画面里的人似乎没有注意到。")
-    assert check_output(kept, 2, names, names, imagery_keys=keys) == []
+    assert missing_imagery(kept, keys) == []
 
 
 def test_check_output_rejects_extra_cards_and_examples_but_accepts_direct_address():
@@ -362,38 +364,32 @@ async def test_risky_terms_retry_once_then_pass():
             yield AIMessage(content="## 解牌\n### 01\n您在自我怀疑。\n## 整体\n一句。\n## 建议与反思\n- 小事")
 
     llm = Still()
-    result = await generate(
-        {
-            "messages": [HumanMessage(content="问")],
-            "resolved": [{"display_name": "愚人"}],
-            "question": "我好纠结",
-            "session_id": "s",
-        },
-        {"configurable": {"llm": llm}},
-    )
+    with pytest.raises(PromptError, match="任务失败"):
+        await generate(
+            {
+                "messages": [HumanMessage(content="问")],
+                "resolved": [{"display_name": "愚人"}],
+                "question": "我好纠结",
+                "session_id": "s",
+            },
+            {"configurable": {"llm": llm}},
+        )
     assert llm.calls == 2
-    assert "自我怀疑" in result["answer"]
 
 
-async def test_missing_imagery_phrase_retries_once():
+async def test_missing_imagery_phrase_is_advisory():
     from langchain_core.messages import AIMessage, HumanMessage
 
     from app.graphs.reading.nodes import generate
 
-    class Twice:
-        def __init__(self):
-            self.calls = 0
-            self.revision = ""
+    class Paraphrase:
+        calls = 0
 
         async def astream(self, messages, config=None):
             self.calls += 1
-            if self.calls == 1:
-                yield AIMessage(content="## 解牌\n### 01\n姿态松动了。\n### 02\n背着一捆十根权杖。\n## 整体\n倾向是第二条。\n## 建议与反思\n- 小事")
-            else:
-                self.revision = messages[-1].content
-                yield AIMessage(content="## 解牌\n### 01\n画面里的人似乎没有注意到。\n### 02\n背着一捆十根权杖。\n## 整体\n倾向是第二条。\n## 建议与反思\n- 小事")
+            yield AIMessage(content="## 解牌\n### 01\n姿态松动了。\n### 02\n背着一捆十根权杖。\n## 整体\n倾向是第二条。\n## 建议与反思\n- 小事")
 
-    llm = Twice()
+    llm = Paraphrase()
     result = await generate(
         {
             "messages": [HumanMessage(content="问")],
@@ -406,9 +402,8 @@ async def test_missing_imagery_phrase_retries_once():
         },
         {"configurable": {"llm": llm}},
     )
-    assert llm.calls == 2
-    assert "没有注意到" in llm.revision
-    assert "没有注意到" in result["answer"]
+    assert llm.calls == 1
+    assert "姿态松动了" in result["answer"]
 
 
 async def test_invalid_reading_retries_once():

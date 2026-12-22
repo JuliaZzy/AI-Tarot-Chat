@@ -1,10 +1,18 @@
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 MAX_CLARIFY = 1
+FOCUS_LIMIT = 25
 MIN_SCORE = 0.35
 MARGIN = 0.05
+
+
+ShortQuestion = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=FOCUS_LIMIT)]
+
+
+class FocusSummary(BaseModel):
+    short_question: ShortQuestion
 
 
 class Intent(BaseModel):
@@ -14,7 +22,7 @@ class Intent(BaseModel):
     options: list[str] = Field(default_factory=list)
     needs_clarification: bool = False
     clarification_question: str | None = None
-    short_question: str = ""
+    short_question: ShortQuestion
 
 
 class RerankItem(BaseModel):
@@ -26,8 +34,9 @@ class RerankResult(BaseModel):
     items: list[RerankItem] = Field(default_factory=list)
 
 
-class SpreadChoice(BaseModel):
-    items: list[RerankItem] = Field(default_factory=list)
+class SpreadRecommendation(BaseModel):
+    intent: Intent
+    items: list[RerankItem] = Field(max_length=3)
 
 
 class RecommendState(TypedDict, total=False):

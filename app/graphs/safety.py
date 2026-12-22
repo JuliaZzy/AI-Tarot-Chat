@@ -1,3 +1,5 @@
+from time import monotonic
+
 import structlog
 from langchain_core.messages import HumanMessage
 
@@ -63,13 +65,15 @@ async def _classify(text: str, config) -> str:
 
 
 async def safety_check(state: dict, config) -> dict:
+    started = monotonic()
     level = assess_risk(state.get("question") or "")
     if level == "uncertain" and get_settings().crisis_use_llm:
         level = await _classify(state.get("question") or "", config)
     elif level == "uncertain":
         level = "crisis"
     risk = "crisis" if level == "crisis" else "ok"
-    log.info("safety_checked", risk=risk, session_id=state.get("session_id"))
+    log.info("safety_checked", risk=risk, session_id=state.get("session_id"),
+             elapsed_ms=round((monotonic() - started) * 1000))
     return {"risk": risk}
 
 

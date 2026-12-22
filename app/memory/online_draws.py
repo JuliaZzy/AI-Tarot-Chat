@@ -71,7 +71,7 @@ async def save_online(db, snapshot: dict) -> None:
             significator=snapshot["significator"], intent=snapshot["intent"],
             created_at=datetime.fromisoformat(snapshot["created_at"]),
         )
-    if (row.user_id != user_id or row.session_id != session_id or row.cards != snapshot["cards"]
+    if (row.method != "online" or row.user_id != user_id or row.session_id != session_id or row.cards != snapshot["cards"]
             or row.spread_id != snapshot["spread_id"] or row.question != snapshot["question"]
             or row.significator != snapshot["significator"] or row.intent != snapshot["intent"]):
         raise PromptError("抽牌与已保存记录不一致，请从历史记录重新打开", 409)

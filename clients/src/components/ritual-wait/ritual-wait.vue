@@ -1,25 +1,37 @@
 <!-- Generated from miniprogram/components/ritual-wait/ritual-wait; edit the source and run npm run sync. -->
 <template>
-<view v-if="cover" class="wait cover" @touchmove.stop="noop">
+<view v-if="wave" :class="&quot;wait &quot; + (compact ? 'compact' : 'reading-wait')">
+  <view v-if="!compact" class="constellation" aria-hidden="true">
+    <view class="ray"></view>
+    <text class="satellite">✦</text>
+    <text class="north-star">✦</text>
+    <text class="satellite">✦</text>
+    <view class="ray reverse"></view>
+  </view>
+  <view :class="&quot;label line &quot; + (phase)" :aria-label="(shown)">
+    <text v-for="(item, index) in letters" :key="item.id" class="letter" :style="&quot;animation-delay: &quot; + (item.delay) + &quot;ms&quot;">{{item.char}}</text>
+  </view>
+</view>
+<view v-else-if="cover" class="wait cover" @touchmove.stop="noop">
   <view class="mark">
     <view class="halo"></view>
     <view class="card"><card-back /></view>
   </view>
-  <text v-if="cycle ? shown : label" :class="&quot;label line &quot; + (cycle ? phase : '')">{{cycle ? shown + dots : label}}</text>
+  <text v-if="label" class="label">{{label}}</text>
 </view>
 <view v-else-if="compact" class="wait compact">
   <view class="mark">
     <view class="halo"></view>
     <text class="spark">✦</text>
   </view>
-  <text v-if="cycle ? shown : label" :class="&quot;label line &quot; + (cycle ? phase : '')">{{cycle ? shown + dots : label}}</text>
+  <text v-if="label" class="label">{{label}}</text>
 </view>
 <view v-else class="wait">
   <view class="mark">
     <view class="halo"></view>
     <view class="card"><card-back /></view>
   </view>
-  <text v-if="cycle ? shown : label" :class="&quot;label line &quot; + (cycle ? phase : '')">{{cycle ? shown + dots : label}}</text>
+  <text v-if="label" class="label">{{label}}</text>
 </view>
 
 </template>
@@ -46,16 +58,18 @@ const definition = defineComponent({
     label: { type: String, value: "" },
     cover: { type: Boolean, value: false },
     compact: { type: Boolean, value: false },
-    cycle: { type: Boolean, value: false },
+    wave: { type: Boolean, value: false },
   },
   data: {
     shown: "",
-    dots: ".",
+    letters: [],
     phase: "in",
   },
   lifetimes: {
     attached() {
-      if (this.data.cycle) this.startCycle()
+      if (!this.data.wave) return
+      if (this.data.label) this.showLine(this.data.label)
+      else this.startCycle()
     },
     detached() {
       this.stopCycle()
@@ -63,15 +77,14 @@ const definition = defineComponent({
   },
   methods: {
     noop() {},
+    showLine(shown) {
+      const letters = Array.from(shown, (char, id) => ({ char, id, delay: id * 72 }))
+      this.setData({ shown, letters, phase: "in" })
+    },
     startCycle() {
       this.stopCycle()
       this._index = Math.floor(Math.random() * LOADING_LINES.length)
-      this._dots = 1
-      this.setData({ shown: LOADING_LINES[this._index], dots: ".", phase: "in" })
-      this._dotTimer = setInterval(() => {
-        this._dots = this._dots >= 6 ? 1 : this._dots + 1
-        this.setData({ dots: ".".repeat(this._dots) })
-      }, 400)
+      this.showLine(LOADING_LINES[this._index])
       this._lineTimer = setInterval(() => {
         this.setData({ phase: "out" })
         this._swapTimer = setTimeout(() => {
@@ -80,15 +93,13 @@ const definition = defineComponent({
             next = Math.floor(Math.random() * LOADING_LINES.length)
           }
           this._index = next
-          this.setData({ shown: LOADING_LINES[this._index], phase: "in" })
+          this.showLine(LOADING_LINES[this._index])
         }, 520)
       }, 4000)
     },
     stopCycle() {
-      if (this._dotTimer) clearInterval(this._dotTimer)
       if (this._lineTimer) clearInterval(this._lineTimer)
       if (this._swapTimer) clearTimeout(this._swapTimer)
-      this._dotTimer = null
       this._lineTimer = null
       this._swapTimer = null
     },
@@ -105,6 +116,47 @@ export default definition
   align-items: center;
   gap: 28rpx;
   padding: 48rpx 0;
+}
+
+.reading-wait {
+  padding: 32rpx 0 24rpx;
+  gap: 18rpx;
+}
+
+.constellation {
+  display: flex;
+  align-items: center;
+  gap: 15rpx;
+  color: #e9c176;
+  line-height: 1;
+}
+
+.ray {
+  width: 96rpx;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(233, 193, 118, 0.54));
+}
+
+.ray.reverse { transform: rotate(180deg); }
+.satellite { font-size: 14rpx; opacity: 0.6; }
+.north-star {
+  font-size: 32rpx;
+  animation: star-breathe 2.4s ease-in-out infinite;
+}
+
+.letter {
+  display: inline-block;
+  animation: letter-wave 1.9s ease-in-out infinite;
+}
+
+@keyframes letter-wave {
+  0%, 55%, 100% { transform: translateY(0); color: #adbfba; }
+  25% { transform: translateY(-7rpx); color: #f2d59d; }
+}
+
+@keyframes star-breathe {
+  0%, 100% { transform: scale(0.84); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 1; }
 }
 
 .cover {
@@ -208,6 +260,8 @@ export default definition
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .letter,
+  .north-star,
   .card,
   .halo,
   .cover {

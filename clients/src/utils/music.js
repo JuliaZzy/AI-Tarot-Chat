@@ -50,8 +50,8 @@ function source() {
   const path = localPath()
   return exists(path).then((ready) => {
     if (ready) return path
-    const requestPath = remote.startsWith("cloud:") ? remote.slice("cloud:".length) : PATH
-    return api.binary(requestPath).then((file) => write(path, file.data))
+    // The complete MP3 exceeds the cloud container response size limit.
+    return api.binary(PATH, { direct: true }).then((file) => write(path, file.data))
   })
 }
 

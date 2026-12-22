@@ -510,7 +510,9 @@ structured_llm = llm.with_structured_output(ConsolidationResult)
 
 ### 8.5 Recommend Graph（牌阵推荐）✅
 
-用户先写下想问的内容 → 图理解"想算什么" → 把牌阵目录交给模型，选出 2～3 个并各写一句理由 → 校验 id 后返回。问题太模糊时，向用户追问一次再继续。
+`app/graphs/recommend/prompts.py` 按场景组合规则与用户资料。AI 推荐每轮用一次结构化请求返回 `intent` 和 `items`。问题太模糊时，先追问一次，用户回答或跳过后再推荐。
+
+推荐时 `intent.short_question` 始终必填。问题与补充用「；」连接，合计不超过 25 字时要求模型照抄，超过时尽量概括为 15～20 字，不为凑字数补充信息。两种场景的长度校验均为 1～25 字。自选牌阵不进入推荐图，短问题直接显示原文，长问题缺少静心短句时只请求 `short_question`。
 
 不再做向量检索、得分重排或默认牌阵兜底。`COUNT_TO_SPREAD`、关键词兜底和 `rerank_v1.md` 都已删除。选牌阵规则在 `app/llm/prompts/choose.md`，目录由 `app/recommend/index.py` 的 `catalog_text()` 从 `SPREADS` 生成。详见 [spreads.md](spreads.md)。
 
@@ -519,11 +521,10 @@ flowchart TD
   S([START]) --> A[safety_check]
   A -->|crisis| X[crisis_reply]
   X --> E([END])
-  A -->|ok| B[understand_intent<br/>LLM 结构化输出]
+  A -->|ok| B[choose_spreads<br/>识别意图并按目录选阵]
   B -->|需要澄清且次数未超限| Q[ask_user<br/>interrupt]
   Q --> B
-  B -->|否则| C[choose_spreads<br/>按目录选 2～3 个]
-  C --> G[finalize]
+  B -->|否则| G[finalize]
   G --> E
 ```
 
@@ -539,6 +540,7 @@ class Intent(BaseModel):
     options: list[str] = []                  # 二选一时的 A / B
     needs_clarification: bool = False
     clarification_question: str | None = None
+    short_question: str
 
 class RecommendState(TypedDict, total=False):
     user_id: str
@@ -548,6 +550,7 @@ class RecommendState(TypedDict, total=False):
     risk: Literal["ok", "crisis"]
     answer: str                              # 危机时的固定回复
     intent: dict                             # Intent.model_dump()
+    focus: str
     recommendations: list[dict]              # [{spread_id, name_zh, reason, score}]
 ```
 
@@ -556,14 +559,13 @@ class RecommendState(TypedDict, total=False):
 | 节点 | 职责 | 调用 LLM | 失败策略 |
 |---|---|---|---|
 | safety_check | 危机判定，复用 Reading Graph 的节点函数 | 否 / 轻量 | 回退到规则结果 |
-| understand_intent | 提取 topic / question_type / time_horizon / options，判断是否需要澄清。规则在 `intent.md` | 是（结构化输出） | 失败 → intent 置空，仍进入选牌阵 |
-| ask_user | `interrupt` 向用户提出一个澄清问题，收到回答后写入 `clarifications` | 否 | 用户跳过 → 空补充，再判一次意图 |
-| choose_spreads | 把目录、问题、补充和意图交给模型，选出 2～3 个不同的 `spread_id`，各写一句理由。id 必须在目录里 | 是（结构化输出） | 失败或 id 不合法 → 推荐为空，不塞默认牌阵 |
+| choose_spreads | 组合 `intent.md`、短句规则、`choose.md` 和完整目录，识别意图并推荐 2～3 个牌阵，各写一句理由 | 是（结构化输出） | 逐字段校验意图，丢弃无效牌阵，不补默认牌阵 |
+| ask_user | `interrupt` 向用户提出一个澄清问题，收到回答后写入 `clarifications` | 否 | 用户跳过时仍记录一次追问 |
 | finalize | 再校验 id 都在 `SPREADS` 内，补上中文名，最多保留 3 个 | 否 | — |
 
 **条件边**
-- `understand_intent` 之后：`needs_clarification` 为真、有 `clarification_question`，且 `clarify_count < MAX_CLARIFY`（1）→ `ask_user`，否则 → `choose_spreads`。
-- `clarifications` 不为空时，意图 prompt 要求不再追问。信息仍不足时，`topic` 用 `other`，`question_type` 用 `guidance`。
+- `choose_spreads` 中校验意图后，`needs_clarification` 为真、有 `clarification_question`，且 `clarify_count < MAX_CLARIFY`（1）→ `ask_user`，否则 → `finalize`。
+- 用户回答或跳过后，Prompt 和代码都禁止再次追问。信息仍不足时，`topic` 用 `other`，`question_type` 用 `guidance`。
 
 **代码骨架**
 
@@ -574,16 +576,9 @@ from langgraph.types import interrupt
 MAX_CLARIFY = 1
 
 def route_after_intent(state: RecommendState) -> str:
-    it = state.get("intent") or {}
-    if (
-        it.get("needs_clarification")
-        and it.get("clarification_question")
-        and state.get("clarify_count", 0) < MAX_CLARIFY
-    ):
-        return "ask_user"
-    return "choose"
+    return "ask_user" if state["intent"]["needs_clarification"] else "finalize"
 
-async def ask_user(state: RecommendState) -> dict:
+def ask_user(state: RecommendState) -> dict:
     # 恢复执行时本节点会从头重跑，所以节点内不要有副作用
     answer = interrupt({"question": state["intent"]["clarification_question"]})
     text = "" if answer is None else str(answer).strip()
@@ -596,19 +591,17 @@ def build_recommend_graph(checkpointer):           # interrupt 必须有 checkpo
     g = StateGraph(RecommendState)
     g.add_node("safety_check", safety_check)
     g.add_node("crisis_reply", crisis_reply)
-    g.add_node("understand_intent", understand_intent)
     g.add_node("ask_user", ask_user)
     g.add_node("choose_spreads", choose_spreads)
     g.add_node("finalize", finalize)
 
     g.add_edge(START, "safety_check")
     g.add_conditional_edges("safety_check", route_after_safety,
-                            {"ok": "understand_intent", "crisis": "crisis_reply"})
+                            {"ok": "choose_spreads", "crisis": "crisis_reply"})
     g.add_edge("crisis_reply", END)
-    g.add_conditional_edges("understand_intent", route_after_intent,
-                            {"ask_user": "ask_user", "choose": "choose_spreads"})
-    g.add_edge("ask_user", "understand_intent")
-    g.add_edge("choose_spreads", "finalize")
+    g.add_conditional_edges("choose_spreads", route_after_intent,
+                            {"ask_user": "ask_user", "finalize": "finalize"})
+    g.add_edge("ask_user", "choose_spreads")
     g.add_edge("finalize", END)
     return g.compile(checkpointer=checkpointer)
 ```
@@ -657,7 +650,7 @@ result = await recommend_graph.ainvoke(Command(resume=answer), config)
 ## 9. Prompt 设计
 
 ### 9.1 管理方式 ✅
-- 文件放在 `app/llm/prompts/`，如 `summary.md`，每个文件只保留当前正文。版本打在整套组合上（`PROMPT_VERSION`，现为 `reading_v4`），随每条 `readings` 记录。旧正文留在 git 历史里。
+- 文件放在 `app/llm/prompts/`，如 `summary.md`，每个文件只保留当前正文。版本打在整套组合上（`PROMPT_VERSION`，现为 `reading_v5`），随每条 `readings` 记录。旧正文留在 git 历史里。
 - 模板变量用显式占位，不在代码里拼长字符串。
 
 ### 9.2 Reading 的 messages 结构 ✅

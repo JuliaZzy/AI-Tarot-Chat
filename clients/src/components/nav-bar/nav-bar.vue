@@ -200,12 +200,9 @@ export default definition
 }
 
 .title {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 1;
-  transform: translate(-50%, -50%);
-  max-width: calc(100% - 420rpx);
+  flex: 1;
+  min-width: 0;
+  margin: 0 12rpx;
   font-size: 36rpx;
   line-height: 44px;
   text-align: center;
@@ -218,6 +215,7 @@ export default definition
 .icon {
   position: relative;
   z-index: 2;
+  flex-shrink: 0;
   width: 72rpx;
   height: 72rpx;
   border-radius: 999rpx;

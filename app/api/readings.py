@@ -77,6 +77,8 @@ async def _run(
     *,
     follow: bool = False,
     online_pick: dict | None = None,
+    on_section=None,
+    on_follow=None,
 ) -> dict:
     runtime = get_runtime()
     config = graph_config(
@@ -85,10 +87,25 @@ async def _run(
         session_id=str(session_id),
         name="reading",
     )
-    result = await runtime.reading_graph.ainvoke(
-        _inputs(str(user.id), str(session_id), question, str(draw_id) if draw_id else None, follow=follow, online_pick=online_pick),
-        config,
-    )
+    inputs = _inputs(str(user.id), str(session_id), question, str(draw_id) if draw_id else None,
+                     follow=follow, online_pick=online_pick)
+    if on_section is None and on_follow is None:
+        result = await runtime.reading_graph.ainvoke(inputs, config)
+    else:
+        result = {}
+        async for mode, data in runtime.reading_graph.astream(inputs, config, stream_mode=["custom", "values"]):
+            if mode == "values":
+                result = data
+                # Generation has validated the full answer. Persistence still
+                # owns the reading id and the transition to done.
+                if on_follow and data.get("answer") and not data.get("reading_id"):
+                    on_follow({"type": "validated", "t": data["answer"]})
+            elif mode == "custom" and on_follow:
+                on_follow(data)
+            elif mode == "custom" and on_section and data.get("type") == "section":
+                await on_section(data["index"], data["text"])
+        if not result.get("reading_id"):
+            raise HTTPException(503, "解读未保存")
     _schedule(result, str(session_id), str(user.id))
     return result
 
@@ -145,7 +162,7 @@ async def _stream(
         yield {"event": "done", "data": "{}"}
         _schedule({"risk": risk, "answer": answer, "question": question, "draw": draw}, str(session_id), str(user.id))
     except AppError as exc:
-        yield {"event": "error", "data": json.dumps({"message": exc.message}, ensure_ascii=False)}
+        yield {"event": "error", "data": json.dumps({"message": exc.message, "code": exc.status}, ensure_ascii=False)}
     except Exception:
         log.warning("reading_stream_failed", session_id=str(session_id))
         yield {"event": "error", "data": json.dumps({"message": "解读失败，可重试"}, ensure_ascii=False)}
@@ -153,6 +170,10 @@ async def _stream(
 
 @router.post("/readings")
 async def read_saved(body: ReadingCompatIn, user: User = Depends(limited_user), db: AsyncSession = Depends(get_db)):
+    return await run_saved(body, user, db)
+
+
+async def run_saved(body: ReadingCompatIn, user: User, db: AsyncSession, *, on_section=None):
     try:
         draw_id = uuid.UUID(body.draw_id)
     except ValueError as exc:
@@ -166,8 +187,15 @@ async def read_saved(body: ReadingCompatIn, user: User = Depends(limited_user), 
             raise HTTPException(409, "请先完成抽牌")
         session_id, question = draw.session_id, draw.question
     await db.close()  # Do not pin a pooled connection during generation.
+    return await run_picked(user, session_id, question, draw_id, snapshot=snapshot, on_section=on_section)
+
+
+async def run_picked(user: User, session_id: uuid.UUID, question: str, draw_id: uuid.UUID,
+                     *, snapshot: dict | None = None, on_section=None):
     try:
-        result = await _run(user, session_id, question, draw_id, online_pick=snapshot)
+        result = await _run(user, session_id, question, draw_id, online_pick=snapshot, on_section=on_section)
+    except HTTPException:
+        raise
     except AppError as exc:
         raise HTTPException(exc.status, exc.message) from exc
     except Exception as exc:
@@ -204,15 +232,13 @@ async def read_draw(
     return EventSourceResponse(_stream(user, session_id, question, body.draw_id, online_pick=snapshot))
 
 
-async def follow_events(user: User, session_id: uuid.UUID, question: str, draw_id: uuid.UUID | None, db: AsyncSession):
-    if await get_session(db, session_id, user.id) is None:
-        raise HTTPException(404, "会话不存在")
+async def run_follow_job(user: User, session_id: uuid.UUID, question: str, draw_id: uuid.UUID | None, on_follow):
     question = question.strip()
     if not question:
         raise HTTPException(400, "请输入问题")
-    await db.close()
-    async for event in _stream(user, session_id, question, draw_id, follow=True):
-        yield event
+    # load_context checks ownership before loading any history or calling the model.
+    result = await _run(user, session_id, question, draw_id, follow=True, on_follow=on_follow)
+    return {"content": result["answer"], "session_id": str(session_id), "reading_id": result["reading_id"]}
 
 
 @router.post("/sessions/{session_id}/followups")
@@ -227,6 +253,7 @@ async def follow_up(
     question = body.question.strip()
     if not question:
         raise HTTPException(400, "请输入问题")
+    await db.close()
     if not body.stream:
         return await _json_reading(user, session_id, question, body.draw_id, follow=True)
     return EventSourceResponse(_stream(user, session_id, question, body.draw_id, follow=True))
@@ -243,4 +270,5 @@ async def regenerate(reading_id: uuid.UUID, user: User = Depends(limited_user), 
     draw = await get_draw(db, reading.draw_id, user.id)
     if draw is None:
         raise HTTPException(404, "抽牌不存在")
+    await db.close()
     return EventSourceResponse(_stream(user, draw.session_id, draw.question, draw.id))

@@ -35,6 +35,11 @@ function pickLine(lines) {
   return lines[Math.floor(Math.random() * lines.length)]
 }
 
+function validFocus(question, focus) {
+  if (!focus || Array.from(focus).length > 25) return false
+  return focus === question || !question.startsWith(focus)
+}
+
 Page({
   data: {
     motion: "",
@@ -57,21 +62,26 @@ Page({
       return
     }
     const question = ritual.question.trim()
-    const focus = (ritual.focus || question).trim()
-    const needsSummary = question.length > 25 && focus === question
+    const intentFocus = ((ritual.intent || {}).short_question || "").trim()
+    const cached = (ritual.focus || "").trim()
+    const focus = [intentFocus, cached].find((text) => validFocus(question, text))
+    // 只有自选牌阵的长问题可能需要单独生成静心短句。
+    const recommended = ritual.intent || (ritual.recommendations || []).length
+    const needsSummary = !recommended && !focus && Array.from(question).length > 25
     this.setData({
       intro: pickLine(INTRO_LINES),
       outro: pickLine(OUTRO_LINES),
-      focus: needsSummary ? "" : focus,
+      focus: needsSummary ? "" : (focus || question),
       settling: needsSummary,
       motion: "page-enter",
     })
     if (needsSummary) {
       this.startDots()
-      this.settle(question)
+      return this.settle(question)
     }
   },
   onUnload() {
+    this._left = true
     this.stopDots()
   },
   startDots() {
@@ -90,6 +100,7 @@ Page({
   async settle(question) {
     try {
       const data = await api.post("/spreads/focus", { question })
+      if (this._left) return
       if (data.status === "crisis") {
         this.stopDots()
         this.setData({
@@ -99,12 +110,14 @@ Page({
         })
         return
       }
-      const focus = (data.focus || "").trim() || question
+      const summary = (data.focus || "").trim()
+      const focus = validFocus(question, summary) ? summary : question
       const ritual = getApp().globalData.ritual || {}
       getApp().globalData.ritual = { ...ritual, focus }
       this.stopDots()
       this.setData({ focus, settling: false })
     } catch (error) {
+      if (this._left) return
       this.stopDots()
       this.setData({ focus: question, settling: false })
     }

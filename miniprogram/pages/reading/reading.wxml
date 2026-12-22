@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar title="牌面解析" show-back="{{true}}" back-home="{{true}}" show-bookmark="{{true}}" bind:bookmark="save" />
+  <nav-bar title="牌面解析" show-back="{{true}}" back-home="{{true}}" show-bookmark="{{!busy || hasReading}}" bind:bookmark="save" />
 
   <view class="flow {{motion === 'page-leave' ? 'page-leave' : ''}}">
   <view class="enter {{motion === 'page-enter' ? 'page-enter' : ''}}">
@@ -8,39 +8,60 @@
     <text class="ask-text">“{{question}}”</text>
   </view>
 
-  <view class="spread">
+  <view wx:if="{{cards.length}}" class="spread count-{{cards.length}}">
     <view wx:for="{{cards}}" wx:key="index" class="slot">
-      <card-face src="{{item.image}}" name="{{item.name}}" reversed="{{item.orientation === 'reversed'}}" />
-      <text class="slot-line"><text class="slot-no mono">{{item.index}}</text> {{item.position}} · {{item.name}}（{{item.side}}）</text>
+      <view class="thumbnail">
+        <card-face src="{{item.image}}" name="{{item.name}}" reversed="{{item.orientation === 'reversed'}}" />
+      </view>
+      <text class="slot-name">{{item.name}}</text>
+      <text class="slot-position">{{item.position}}</text>
+      <text class="slot-side {{item.orientation === 'reversed' ? 'reverse' : ''}}"><text class="mono">{{item.index}}</text> · {{item.side}}</text>
     </view>
   </view>
 
-  <view wx:if="{{!hasReading}}" class="panel">
-    <text class="missing">这组牌还没有解读。</text>
-    <button class="btn-primary block" hover-class="pressed" disabled="{{busy}}" bindtap="generate">生成解读</button>
+  <view wx:if="{{!hasReading && !busy}}" class="panel">
+    <text class="missing">{{readingError || "这组牌还没有解读。"}}</text>
+    <button wx:if="{{drawId}}" class="btn-primary block" hover-class="pressed" bindtap="generate">生成解读</button>
   </view>
   </view>
 
-  <block wx:if="{{hasReading}}">
+  <block wx:if="{{hasReading || busy}}">
     <view class="articles">
-      <view class="summary rise" style="animation-delay: {{summaryDelay}}ms">
-        <view class="summary-head">
+      <view class="summary overall fold arrive {{overallOpen ? 'open' : ''}}">
+        <view class="summary-head" hover-class="{{overall ? 'pressed' : 'none'}}" bindtap="toggleOverall"
+          aria-role="button" aria-disabled="{{!overall}}" aria-expanded="{{overallOpen}}">
           <text class="article-title serif">综合星象指引</text>
-          <text class="spark">✦</text>
+          <view class="overall-state">
+            <block wx:if="{{!overall}}">
+              <text>解读中</text>
+              <text class="spark waiting-star">✦</text>
+            </block>
+            <block wx:else>
+              <text wx:if="{{!overallOpen}}">已完成</text>
+              <text class="fold-mark">›</text>
+            </block>
+          </view>
         </view>
-        <rich-text class="rich" nodes="{{overallNodes}}" />
+        <view class="fold-body" aria-hidden="{{!overallOpen}}">
+          <view class="fold-inner">
+            <rich-text wx:if="{{overall}}" class="rich" nodes="{{overallNodes}}" />
+          </view>
+        </view>
       </view>
 
       <block wx:if="{{showSplit}}">
         <block wx:for="{{cards}}" wx:key="index">
-          <view wx:if="{{cardNotes[index]}}" class="article fold rise {{item.open ? 'open' : ''}}" style="animation-delay: {{item.delay}}ms">
+          <view wx:if="{{cardNotes[index]}}" class="article fold arrive {{item.open ? 'open' : ''}}" style="animation-delay: {{item.delay}}ms">
             <view class="card-line" hover-class="pressed" data-index="{{index}}" bindtap="toggleCard">
+              <view class="card-thumb">
+                <card-face src="{{item.image}}" name="{{item.name}}" reversed="{{item.orientation === 'reversed'}}" />
+              </view>
               <view class="card-id">
                 <text class="card-no mono">{{item.index}}</text>
                 <text class="card-pos">{{item.position}}</text>
-                <text class="card-dot">·</text>
-                <text class="card-name serif">{{item.name}}</text>
-                <text class="card-side">（{{item.side}}）</text>
+                <view class="card-divider" aria-hidden="true"></view>
+                <text class="card-name">{{item.name}}</text>
+                <text class="card-side">{{item.side}}</text>
               </view>
               <text class="fold-mark">›</text>
             </view>
@@ -52,7 +73,7 @@
           </view>
         </block>
       </block>
-      <view wx:elif="{{cardSection}}" class="article fold rise {{cardSectionOpen ? 'open' : ''}}" style="animation-delay: 80ms">
+      <view wx:elif="{{cardSection}}" class="article fold arrive {{cardSectionOpen ? 'open' : ''}}" style="animation-delay: 80ms">
         <view class="card-line" hover-class="pressed" bindtap="toggleSection">
           <text class="article-title serif">逐张解读</text>
           <text class="fold-mark">›</text>
@@ -63,8 +84,17 @@
           </view>
         </view>
       </view>
+      <view wx:if="{{staged && adviceNodes.length}}" class="summary arrive">
+        <view class="summary-head">
+          <text class="article-title serif">建议与反思</text>
+          <text class="spark">✦</text>
+        </view>
+        <rich-text class="rich" nodes="{{adviceNodes}}" />
+      </view>
     </view>
   </block>
+
+  <ritual-wait wx:if="{{busy && !hasReading}}" wave />
 
   <view wx:if="{{hasReading && followups.length}}" class="thread">
     <view wx:for="{{followups}}" wx:key="id" class="turn">
@@ -72,14 +102,18 @@
         <text class="bubble-text">{{item.question}}</text>
       </view>
       <view class="bubble theirs">
-        <text class="who">占卜师</text>
-        <text wx:if="{{item.pending}}" class="stream-text">{{item.content}}<text class="caret">▍</text></text>
-        <rich-text wx:elif="{{item.content}}" class="rich" nodes="{{item.nodes}}" />
+        <view class="reply-head">
+          <text class="who">占卜师</text>
+          <view wx:if="{{item.pending}}" class="reply-wait">
+            <ritual-wait wave compact label="正在思考" />
+          </view>
+        </view>
+        <rich-text wx:for="{{item.paragraphs}}" wx:for-item="paragraph" wx:for-index="pIndex" wx:key="index"
+          class="rich {{item.live ? 'arrive' : ''}}" nodes="{{paragraph.nodes}}" />
       </view>
     </view>
   </view>
 
-  <view id="follow-end"></view>
   <view wx:if="{{hasReading}}" class="composer-space" style="height: {{composerHeight + keyboardInset}}px;"></view>
   <text wx:else class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
   </view>
@@ -95,6 +129,7 @@
         placeholder-class="ph"
         disabled="{{busy}}"
         confirm-type="send"
+        fixed="{{true}}"
         adjust-position="{{false}}"
         show-confirm-bar="{{false}}"
         aria-label="追问内容"
@@ -105,13 +140,13 @@
         bindlinechange="onComposerLineChange"
         bindkeyboardheightchange="onComposerKeyboard"
       />
-      <button class="send" size="mini" hover-class="pressed" disabled="{{busy || !canSend}}" aria-label="发送追问" bindtap="sendFollow">
+      <button class="send" size="mini" hover-class="pressed" disabled="{{busy || !canSend}}" aria-label="发送追问"
+        bindmousedown="keepComposerFocus" bindtap="sendFollow">
         <view class="send-arrow" aria-hidden="true"></view>
       </button>
     </view>
-    <text class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
+    <text wx:if="{{!composerFocused && !keyboardInset}}" class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
   </view>
 
-  <ritual-wait wx:if="{{waitLabel}}" cover cycle="{{waitLabel === '正在解读'}}" label="{{waitLabel}}" />
   <veil />
 </view>

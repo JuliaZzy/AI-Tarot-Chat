@@ -63,7 +63,7 @@
             <view class="empty-inner">
               <text class="empty-index mono">{{item.index}}</text>
               <text class="empty-mark">{{item.state === 'next' ? '+' : '▢'}}</text>
-              <text class="empty-label">{{item.state === 'next' ? '请在桌面上抽牌' : '待抽'}}</text>
+              <text class="empty-label">{{item.state === 'next' ? (dealing ? '正在铺牌' : '请在桌面上抽牌') : '待抽'}}</text>
             </view>
           </view>
         </view>
@@ -75,7 +75,7 @@
     </view>
     </view>
 
-    <view class="deck-pane">
+    <view wx:if="{{!revealing}}" class="deck-pane">
     <view class="spread">
       <view wx:for="{{slots}}" wx:key="positionId" class="slot">
         <view class="slot-face" data-index="{{index}}" bindtap="onSlot">
@@ -111,17 +111,17 @@
 
     <view class="table-bed {{revealing ? 'fade' : ''}} {{complete ? 'cleared' : ''}}">
       <table-stage>
-        <view wx:if="{{mode === 'online' && !complete}}" class="scatter">
+        <view wx:if="{{mode === 'online' && !complete}}" class="scatter {{dealing ? 'dealing' : ''}}" style="{{tableStyle}}" bindanimationend="onDealEnd">
           <view
             wx:for="{{tableCards}}"
             wx:key="n"
             id="table-card-{{item.n}}"
             class="table-card {{item.taken ? 'taken' : ''}} {{item.lift ? 'lift' : ''}}"
-            style="left:{{item.left}}%;top:{{item.top}}%;z-index:{{item.z}};"
+            style="z-index:{{item.z || 0}};{{dealing && !item.taken ? item.dealStyle : ''}}"
             data-n="{{item.n}}"
             bindtap="onTableCard"
           >
-            <view class="table-card-spin" style="transform:rotate({{item.rotate}}deg);">
+            <view class="table-card-back">
               <card-back />
             </view>
           </view>
@@ -225,10 +225,9 @@
     class="flyer {{item.move ? 'move' : ''}}"
     data-id="{{item.id}}"
     bindtransitionend="onFlyerEnd"
-    style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px;transform:translate3d({{item.dx}}px,{{item.dy}}px,0) rotate({{item.rotate}}deg) scale({{item.scaleX}},{{item.scaleY}});"
+    style="left:{{item.left}}px;top:{{item.top}}px;width:{{item.width}}px;height:{{item.height}}px;transform:translate3d({{item.dx}}px,{{item.dy}}px,0) scale({{item.scaleX}},{{item.scaleY}});"
   >
     <card-back />
   </view>
-  <ritual-wait wx:if="{{waitLabel}}" cover cycle="{{waitLabel === '正在解读'}}" label="{{waitLabel}}" />
   <veil />
 </view>

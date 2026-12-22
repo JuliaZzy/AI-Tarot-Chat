@@ -18,16 +18,18 @@ Component({
     label: { type: String, value: "" },
     cover: { type: Boolean, value: false },
     compact: { type: Boolean, value: false },
-    cycle: { type: Boolean, value: false },
+    wave: { type: Boolean, value: false },
   },
   data: {
     shown: "",
-    dots: ".",
+    letters: [],
     phase: "in",
   },
   lifetimes: {
     attached() {
-      if (this.data.cycle) this.startCycle()
+      if (!this.data.wave) return
+      if (this.data.label) this.showLine(this.data.label)
+      else this.startCycle()
     },
     detached() {
       this.stopCycle()
@@ -35,15 +37,14 @@ Component({
   },
   methods: {
     noop() {},
+    showLine(shown) {
+      const letters = Array.from(shown, (char, id) => ({ char, id, delay: id * 72 }))
+      this.setData({ shown, letters, phase: "in" })
+    },
     startCycle() {
       this.stopCycle()
       this._index = Math.floor(Math.random() * LOADING_LINES.length)
-      this._dots = 1
-      this.setData({ shown: LOADING_LINES[this._index], dots: ".", phase: "in" })
-      this._dotTimer = setInterval(() => {
-        this._dots = this._dots >= 6 ? 1 : this._dots + 1
-        this.setData({ dots: ".".repeat(this._dots) })
-      }, 400)
+      this.showLine(LOADING_LINES[this._index])
       this._lineTimer = setInterval(() => {
         this.setData({ phase: "out" })
         this._swapTimer = setTimeout(() => {
@@ -52,15 +53,13 @@ Component({
             next = Math.floor(Math.random() * LOADING_LINES.length)
           }
           this._index = next
-          this.setData({ shown: LOADING_LINES[this._index], phase: "in" })
+          this.showLine(LOADING_LINES[this._index])
         }, 520)
       }, 4000)
     },
     stopCycle() {
-      if (this._dotTimer) clearInterval(this._dotTimer)
       if (this._lineTimer) clearInterval(this._lineTimer)
       if (this._swapTimer) clearTimeout(this._swapTimer)
-      this._dotTimer = null
       this._lineTimer = null
       this._swapTimer = null
     },

@@ -6,6 +6,47 @@
   padding: 48rpx 0;
 }
 
+.reading-wait {
+  padding: 32rpx 0 24rpx;
+  gap: 18rpx;
+}
+
+.constellation {
+  display: flex;
+  align-items: center;
+  gap: 15rpx;
+  color: #e9c176;
+  line-height: 1;
+}
+
+.ray {
+  width: 96rpx;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(233, 193, 118, 0.54));
+}
+
+.ray.reverse { transform: rotate(180deg); }
+.satellite { font-size: 14rpx; opacity: 0.6; }
+.north-star {
+  font-size: 32rpx;
+  animation: star-breathe 2.4s ease-in-out infinite;
+}
+
+.letter {
+  display: inline-block;
+  animation: letter-wave 1.9s ease-in-out infinite;
+}
+
+@keyframes letter-wave {
+  0%, 55%, 100% { transform: translateY(0); color: #adbfba; }
+  25% { transform: translateY(-7rpx); color: #f2d59d; }
+}
+
+@keyframes star-breathe {
+  0%, 100% { transform: scale(0.84); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
 .cover {
   position: fixed;
   top: 0;
@@ -107,6 +148,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .letter,
+  .north-star,
   .card,
   .halo,
   .cover {

@@ -12,18 +12,8 @@ from app.memory.service import run_memory
 from tests.fakes import BrokenLLM, FakeLLM
 
 
-async def _user_id(runtime):
-    from sqlalchemy import select
-
-    from app.db.models import User
-
-    async with runtime.session_factory() as db:
-        return (await db.execute(select(User))).scalar_one().id
-
-
-async def test_reading_graph_crisis_skips_model(runtime):
+async def test_reading_graph_crisis_skips_model(runtime, user_id):
     runtime.llm = FakeLLM()
-    user_id = await _user_id(runtime)
     async with runtime.session_factory() as db:
         session = ChatSession(user_id=user_id)
         db.add(session)
@@ -47,9 +37,8 @@ async def test_reading_graph_crisis_skips_model(runtime):
         assert saved.skip_memory is True
 
 
-async def test_memory_graph_writes_episode_and_skips_crisis(runtime):
+async def test_memory_graph_writes_episode_and_skips_crisis(runtime, user_id):
     runtime.llm = FakeLLM()
-    user_id = await _user_id(runtime)
     async with runtime.session_factory() as db:
         ready = ChatSession(user_id=user_id, last_active_at=datetime.now(timezone.utc) - timedelta(hours=2))
         crisis = ChatSession(
@@ -74,9 +63,8 @@ async def test_memory_graph_writes_episode_and_skips_crisis(runtime):
     assert "测试" in summaries[0]
 
 
-async def test_memory_graph_rolls_back_when_summary_fails(runtime):
+async def test_memory_graph_rolls_back_when_summary_fails(runtime, user_id):
     runtime.llm = BrokenLLM()
-    user_id = await _user_id(runtime)
     async with runtime.session_factory() as db:
         session = ChatSession(user_id=user_id, last_active_at=datetime.now(timezone.utc) - timedelta(hours=2))
         db.add(session)
@@ -91,9 +79,8 @@ async def test_memory_graph_rolls_back_when_summary_fails(runtime):
         assert await get_long_term(db, user_id) == []
 
 
-async def test_recommend_can_pause_for_clarification(runtime):
+async def test_recommend_can_pause_for_clarification(runtime, user_id):
     runtime.llm = FakeLLM(clarify=True)
-    user_id = await _user_id(runtime)
     config = graph_config(thread_id=str(uuid.uuid4()), user_id=str(user_id), session_id=None, name="recommend")
     first = await runtime.recommend_graph.ainvoke(
         {"user_id": str(user_id), "question": "帮我看看", "clarifications": [], "clarify_count": 0},

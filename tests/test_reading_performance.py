@@ -9,9 +9,11 @@ from sqlalchemy import func, select
 from app.api import draws, readings
 from app.core.security import read_user_id
 from app.db.models import Draw, Reading
+from app.domain.errors import PromptError
 from app.graphs.reading.nodes import load_context
 from app.llm import client as models
 from app.memory import repository as repo
+from app.memory.online_draws import cached_pick, save_online
 
 
 async def test_context_reads_overlap_in_independent_sessions(client, runtime, monkeypatch):
@@ -137,3 +139,36 @@ async def test_two_accounts_overlap_even_with_background_backlog_and_retries(cli
         assert '"status": "done"' in response.text
         assert (await client.post('/client-jobs', headers=headers, json=body)).json()['job_id'] == job_id
     assert len(calls) == 2
+
+
+async def test_cached_draw_is_bound_to_its_owner_and_session(client, runtime, monkeypatch):
+    monkeypatch.setattr(draws, '_persist_online', AsyncMock())
+    draw = (await client.post('/draws', json={
+        'question': '今天注意什么', 'spread_id': 'single_card', 'shuffle': True,
+    })).json()
+    did = uuid.UUID(draw['draw_id'])
+    await client.post(f'/draws/{did}/pick', json={'token': draw['token'], 'numbers': [1]})
+    uid = read_user_id(client.headers['Authorization'].split()[1])
+    snapshot = await cached_pick(uid, did)
+    assert snapshot and 'deck' not in snapshot
+    assert await cached_pick(uuid.uuid4(), did) is None
+    wrong = await client.post(f'/sessions/{uuid.uuid4()}/readings', json={'draw_id': str(did)})
+    assert wrong.status_code == 404
+    assert runtime.llm.calls == 0
+    async with runtime.session_factory() as db:
+        await save_online(db, snapshot)
+        with pytest.raises(PromptError) as mismatch:
+            await save_online(db, {**snapshot, 'question': '不同的问题'})
+        assert mismatch.value.status == 409
+        assert (await db.get(Draw, did)).question == snapshot['question']
+
+
+async def test_old_job_cannot_release_a_newer_jobs_lock(runtime):
+    store = runtime.store
+    assert await store.reserve_job('owner', 'old', 20) == 'created'
+    await store.delete('client-job-active:owner')  # simulate expiry
+    assert await store.reserve_job('owner', 'new', 20) == 'created'
+    await store.finish_job('owner', 'old', {'status': 'error'})
+    assert await store.reserve_job('owner', 'third', 20) == 'busy'
+    await store.finish_job('owner', 'new', {'status': 'done'})
+    assert await store.reserve_job('owner', 'third', 20) == 'created'

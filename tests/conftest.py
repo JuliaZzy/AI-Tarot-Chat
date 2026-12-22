@@ -24,6 +24,18 @@ async def runtime(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+async def user_id(runtime):
+    """Graph tests don't use the HTTP client which normally creates a user."""
+    from app.db.models import User
+
+    async with runtime.session_factory() as db:
+        user = User(openid="test-graph-user")
+        db.add(user)
+        await db.commit()
+        return user.id
+
+
+@pytest.fixture
 async def client(runtime, monkeypatch):
     from httpx import ASGITransport, AsyncClient
 

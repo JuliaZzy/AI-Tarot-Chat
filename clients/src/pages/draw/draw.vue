@@ -56,7 +56,7 @@
             <view class="empty-inner">
               <text class="empty-index mono">{{item.index}}</text>
               <text class="empty-mark">{{item.state === 'next' ? '+' : '▢'}}</text>
-              <text class="empty-label">{{item.state === 'next' ? '请在桌面上抽牌' : '待抽'}}</text>
+              <text class="empty-label">{{item.state === 'next' ? (dealing ? '正在铺牌' : '请在桌面上抽牌') : '待抽'}}</text>
             </view>
           </view>
         </view>
@@ -68,7 +68,7 @@
     </view>
     </view>
 
-    <view class="deck-pane">
+    <view v-if="!revealing" class="deck-pane">
     <view class="spread">
       <view v-for="(item, index) in slots" :key="item.positionId" class="slot">
         <view class="slot-face" :data-index="(index)" @tap="onSlot">
@@ -99,9 +99,9 @@
 
     <view :class="&quot;table-bed &quot; + (revealing ? 'fade' : '') + &quot; &quot; + (complete ? 'cleared' : '')">
       <table-stage>
-        <view v-if="mode === 'online' &amp;&amp; !complete" class="scatter">
-          <view v-for="(item, index) in tableCards" :key="item.n" :id="&quot;table-card-&quot; + (item.n)" :class="&quot;table-card &quot; + (item.taken ? 'taken' : '') + &quot; &quot; + (item.lift ? 'lift' : '')" :style="&quot;left:&quot; + (item.left) + &quot;%;top:&quot; + (item.top) + &quot;%;z-index:&quot; + (item.z) + &quot;;&quot;" :data-n="(item.n)" @tap="onTableCard">
-            <view class="table-card-spin" :style="&quot;transform:rotate(&quot; + (item.rotate) + &quot;deg);&quot;">
+        <view v-if="mode === 'online' &amp;&amp; !complete" :class="&quot;scatter &quot; + (dealing ? 'dealing' : '')" :style="(tableStyle)" @animationend="onDealEnd">
+          <view v-for="(item, index) in tableCards" :key="item.n" :id="&quot;table-card-&quot; + (item.n)" :class="&quot;table-card &quot; + (item.taken ? 'taken' : '') + &quot; &quot; + (item.lift ? 'lift' : '')" :style="&quot;z-index:&quot; + (item.z || 0) + &quot;;&quot; + (dealing &amp;&amp; !item.taken ? item.dealStyle : '')" :data-n="(item.n)" @tap="onTableCard">
+            <view class="table-card-back">
               <card-back />
             </view>
           </view>
@@ -166,10 +166,9 @@
       <button class="btn-primary block confirm" hover-class="pressed" @tap="confirmCard">{{confirmText}}</button>
     </view>
   </view>
-  <view v-for="(item, index) in flyers" :key="item.id" :class="&quot;flyer &quot; + (item.move ? 'move' : '')" :data-id="(item.id)" @transitionend="onFlyerEnd" :style="&quot;left:&quot; + (item.left) + &quot;px;top:&quot; + (item.top) + &quot;px;width:&quot; + (item.width) + &quot;px;height:&quot; + (item.height) + &quot;px;transform:translate3d(&quot; + (item.dx) + &quot;px,&quot; + (item.dy) + &quot;px,0) rotate(&quot; + (item.rotate) + &quot;deg) scale(&quot; + (item.scaleX) + &quot;,&quot; + (item.scaleY) + &quot;);&quot;">
+  <view v-for="(item, index) in flyers" :key="item.id" :class="&quot;flyer &quot; + (item.move ? 'move' : '')" :data-id="(item.id)" @transitionend="onFlyerEnd" :style="&quot;left:&quot; + (item.left) + &quot;px;top:&quot; + (item.top) + &quot;px;width:&quot; + (item.width) + &quot;px;height:&quot; + (item.height) + &quot;px;transform:translate3d(&quot; + (item.dx) + &quot;px,&quot; + (item.dy) + &quot;px,0) scale(&quot; + (item.scaleX) + &quot;,&quot; + (item.scaleY) + &quot;);&quot;">
     <card-back />
   </view>
-  <ritual-wait v-if="waitLabel" cover :cycle="(waitLabel === '正在解读')" :label="(waitLabel)" />
   <veil />
 </view>
 
@@ -226,52 +225,39 @@ function readingCards(slots, significator) {
   ]
 }
 
-function hashSeed(text) {
-  let hash = 2166136261
-  const value = String(text || "deck")
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i)
-    hash = Math.imul(hash, 16777619)
-  }
-  return hash >>> 0
+const TABLE_COLS = 13
+const TABLE_ROWS = 6
+const TABLE_GAP = 3
+const DEAL_HOLD = 680
+const DEAL_STEP = 9
+const DEAL_TRAVEL = 620
+
+function gridOffset(cells, layerOffset) {
+  // Translate by whole card sizes plus the fixed gaps between grid cells.
+  return `calc(${cells * 100 + layerOffset}% + ${cells * TABLE_GAP}px)`
 }
 
-function mulberry32(seed) {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value))
-}
-
-function scatterCards(taken, seed) {
-  const rand = mulberry32(hashSeed(seed))
-  const cols = 13
-  const rows = 6
-  const cardWidth = 7
-  const cardHeight = 16
+function tableGrid(taken) {
   const cards = []
-  for (let i = 0; i < 78; i++) {
-    const col = i % cols
-    const row = Math.floor(i / cols)
-    const left = col * ((100 - cardWidth) / (cols - 1)) + (rand() - 0.5) * 1.1
-    const top = row * ((100 - cardHeight) / (rows - 1)) + (rand() - 0.5) * 0.8
-    cards.push({
-      n: i + 1,
-      taken: taken.has(i + 1),
-      left: Math.round(clamp(left, 0, 100 - cardWidth) * 10) / 10,
-      top: Math.round(clamp(top, 0, 100 - cardHeight) * 10) / 10,
-      rotate: Math.round((rand() - 0.5) * 16 * 10) / 10,
-      z: row * 20 + Math.floor(rand() * 9),
-      lift: false,
-    })
+  const order = []
+  for (let i = 0; i < TABLE_COLS * TABLE_ROWS; i++) {
+    const card = { n: i + 1, taken: taken.has(i + 1), lift: false }
+    cards.push(card)
+    if (card.taken) continue
+    const dx = (TABLE_COLS - 1) / 2 - i % TABLE_COLS
+    const dy = (TABLE_ROWS - 1) / 2 - Math.floor(i / TABLE_COLS)
+    order.push({ card, dx, dy, distance: Math.hypot(dx, dy) })
   }
+  // Change only the deal order. CSS Grid keeps every numbered slot in place.
+  order.sort((a, b) => b.distance - a.distance)
+  order.forEach(({ card, dx, dy }, index) => {
+    const layer = Math.floor(index / TABLE_COLS) - (TABLE_ROWS - 1) / 2
+    const x = gridOffset(dx, layer * 4)
+    const y = gridOffset(dy, layer * 6)
+    const delay = DEAL_HOLD + index * DEAL_STEP
+    card.z = order.length - index
+    card.dealStyle = `transform:translate3d(${x},${y},0) scale(1.8);animation-delay:${delay}ms;animation-duration:${DEAL_TRAVEL}ms;`
+  })
   return cards
 }
 
@@ -302,7 +288,6 @@ const definition = definePage({
     panelFade: false,
     deckPose: "",
     sheetClosing: false,
-    waitLabel: "",
     drawId: "",
     drawToken: "",
     sessionId: "",
@@ -331,7 +316,9 @@ const definition = definePage({
     grid: [],
     dropdown: false,
     confirmText: "请选择一张牌",
+    tableStyle: `grid-template-columns:repeat(${TABLE_COLS},minmax(0,1fr));gap:${TABLE_GAP}px;`,
     tableCards: [],
+    dealing: false,
     flyers: [],
     revealing: false,
     gather: false,
@@ -347,6 +334,7 @@ const definition = definePage({
   },
   onUnload() {
     this._left = true
+    clearTimeout(this._dealTimer)
     if (this._searchTimer) clearTimeout(this._searchTimer)
     if (this._fanTimer) clearTimeout(this._fanTimer)
     if (this._sheetTimer) clearTimeout(this._sheetTimer)
@@ -371,7 +359,7 @@ const definition = definePage({
       mode: offline ? "offline" : "online",
       drawId: offline ? "" : ritual.drawId || "",
       drawToken: offline ? "" : ritual.drawToken || "",
-      sessionId: ritual.sessionId || "",
+      sessionId: (!offline && ritual.drawId && ritual.drawSessionId) || ritual.sessionId || "",
       significator: offline ? null : ritual.significator || null,
       shuffled: !offline && !!ritual.drawId,
       cut: !offline && !!ritual.cut,
@@ -410,7 +398,7 @@ const definition = definePage({
       try {
         await this.createDraw()
       } catch (error) {
-        this.setData({ mode: "offline", status: error.message })
+        this.showTable("offline", ritual, { status: error.message })
       }
     }
   },
@@ -418,7 +406,11 @@ const definition = definePage({
     const spread = (spreads || []).find((item) => item.id === ritual.spreadId)
     if (!spread) return false
     const meta = this.spreadMeta(spread, ritual.recommendations || [])
-    this.setData({ spreads, ready: true, motion: "page-enter", loadError: "", tableCards: this.makeTable(ritual), ...meta })
+    if (this._left || this.data.hasCard || (this._slotMap && this._slotMap.size)) return true
+    const patch = { spreads, ready: true, motion: "page-enter", loadError: "", ...meta }
+    // A background refresh of cached spread metadata must not replay the deal.
+    if (this.data.ready) this.setData(patch)
+    else this.showTable(this.data.mode, ritual, patch)
     this.commitSlots(this.makeSlots(spread))
     return true
   },
@@ -432,10 +424,40 @@ const definition = definePage({
       tag: (spread.tags && spread.tags[0]) || "",
     }
   },
-  makeTable(ritual) {
-    const taken = new Set()
-    if (ritual && ritual.significator) taken.add(1)
-    return scatterCards(taken, (ritual && (ritual.drawId || ritual.question)) || "deck")
+  showTable(mode, ritual, patch) {
+    clearTimeout(this._dealTimer)
+    const taken = new Set(ritual.significator ? [1] : [])
+    const tableCards = mode === "online" ? tableGrid(taken) : []
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+    const dealing = mode === "online" && !reduced
+    const last = tableCards.find((card) => card.z === 1)
+    this._lastDealNumber = last && last.n
+    this.setData({ ...patch, mode, tableCards, dealing }, () => {
+      if (this._left || !dealing || !this.data.dealing) return
+      // Some mini program runtimes omit animationend.
+      const lastDelay = DEAL_HOLD + (tableCards.length - taken.size - 1) * DEAL_STEP
+      this._dealTimer = setTimeout(() => this.finishDeal(), lastDelay + DEAL_TRAVEL + 200)
+      this.showDealInViewport()
+    })
+  },
+  showDealInViewport() {
+    // Tall spreads can place the whole stack below the fold.
+    const query = uni.createSelectorQuery().in(this)
+    query.select(".scatter").boundingClientRect()
+    query.selectViewport().scrollOffset()
+    query.exec(([table, viewport]) => {
+      if (this._left || !this.data.dealing || !table || !viewport) return
+      const overflow = table.bottom - this.windowSize().height
+      if (overflow > 0) uni.pageScrollTo({ scrollTop: viewport.scrollTop + overflow + 36, duration: 220 })
+    })
+  },
+  onDealEnd(e) {
+    if (Number(e.target.dataset.n) === this._lastDealNumber) this.finishDeal()
+  },
+  finishDeal() {
+    if (this._left || !this.data.dealing) return
+    clearTimeout(this._dealTimer)
+    this.setData({ dealing: false })
   },
   makeSlots(spread) {
     return (spread.positions || []).map((position, index) => ({
@@ -481,7 +503,7 @@ const definition = definePage({
     const ritual = getApp().globalData.ritual || {}
     ritual.drawId = data.draw_id
     ritual.drawToken = data.token || ""
-    ritual.sessionId = data.session_id
+    ritual.drawSessionId = data.session_id
     getApp().globalData.ritual = ritual
     this.setData({
       drawId: data.draw_id,
@@ -541,8 +563,7 @@ const definition = definePage({
       uni.redirectTo({ url: "/pages/shuffle/shuffle" })
       return
     }
-    this.setData({
-      mode,
+    this.showTable(mode, ritual, {
       shuffled: mode === "online",
       cut: mode === "online" && !!ritual.cut,
       significator: mode === "online" ? ritual.significator || null : null,
@@ -556,8 +577,7 @@ const definition = definePage({
       sigNamed: false,
       drawId: mode === "online" ? ritual.drawId || "" : "",
       drawToken: mode === "online" ? ritual.drawToken || "" : "",
-      sessionId: ritual.sessionId || this.data.sessionId,
-      tableCards: this.makeTable(mode === "online" ? ritual : null),
+      sessionId: (mode === "online" && ritual.drawSessionId) || ritual.sessionId || "",
       flyers: [],
     })
     this.resetPicks()
@@ -584,7 +604,7 @@ const definition = definePage({
     this.pickCard(number)
   },
   async pickCard(number) {
-    if (this.data.mode !== "online" || this.data.complete || this.data.sealed) return
+    if (this.data.mode !== "online" || this.data.dealing || this.data.complete || this.data.sealed) return
     if (!this.data.shuffled) return api.fail("请先完成洗牌和切牌")
     if (!this._slotMap) this.resetPicks()
     if (this._slotMap.has(number)) return
@@ -679,7 +699,6 @@ const definition = definePage({
     }
   },
   launchFlyer(number, slotIndex, done) {
-    const source = (this.data.tableCards || []).find((item) => item.n === number)
     const id = `${number}-${slotIndex}`
     let finished = false
     const finish = () => {
@@ -701,7 +720,6 @@ const definition = definePage({
         finish()
         return
       }
-      const rotate = source ? source.rotate : 0
       const flyer = {
         id,
         slotIndex,
@@ -710,7 +728,6 @@ const definition = definePage({
         top: src.top,
         width: src.width,
         height: src.height,
-        rotate,
         dx: 0,
         dy: 0,
         scaleX: 1,
@@ -729,7 +746,6 @@ const definition = definePage({
                   dy: dst.top + dst.height / 2 - src.top - src.height / 2,
                   scaleX: dst.width / src.width,
                   scaleY: dst.height / src.height,
-                  rotate: 0,
                 }
               : item
           )
@@ -837,7 +853,7 @@ const definition = definePage({
     return timer
   },
   onSlot(e) {
-    if (this.data.sealed || this.data.busy) return
+    if (this.data.dealing || this.data.sealed || this.data.busy) return
     const index = Number(e.currentTarget.dataset.index)
     const slot = this.data.slots[index]
     if (!slot) return
@@ -1056,46 +1072,37 @@ const definition = definePage({
       this.later(600, () => this.setSlotFlags(index, { landing: false }))
     })
   },
-  async interpret() {
+  interpret() {
     if (this.data.busy || !this.data.complete) return
-    this.setData({ busy: true, waitLabel: "正在解读" })
-    try {
-      let drawId = this.data.drawId
-      let sessionId = this.data.sessionId
-      if (this.data.mode === "offline") {
-        const payload = {
-          question: this.data.question,
-          spread_id: this.data.spreadId,
-          cards: this.data.slots.map((slot) => ({
-            position: slot.positionId,
-            card_id: slot.card.card_id,
-            orientation: slot.card.orientation,
-          })),
-        }
-        if (this.data.intent) payload.intent = this.data.intent
-        if (sessionId) payload.session_id = sessionId
-        const saved = await api.post("/draws/manual", payload)
-        drawId = saved.draw_id
-        sessionId = saved.session_id
-        this.setData({ drawId, sessionId })
-      }
-      const reading = await api.post("/readings", { draw_id: drawId })
-      getApp().globalData.readingView = {
-        question: this.data.question,
-        spreadName: this.data.spread.name_zh,
-        sessionId,
-        drawId,
-        readingId: reading.reading_id,
-        content: reading.content || "",
-        followups: [],
-        cards: readingCards(this.data.slots, this.data.significator),
-      }
-      navigation.open({ url: "/pages/reading/reading" })
-    } catch (error) {
-      api.fail(error.message)
-    } finally {
-      this.setData({ busy: false, waitLabel: "" })
+    const { mode, question, spread, spreadId, sessionId, drawId, slots, significator, intent } = this.data
+    const view = {
+      question, spreadName: spread.name_zh, sessionId, drawId,
+      cards: readingCards(slots, significator),
+      beginReading: true,
     }
+    if (mode === "offline") {
+      view.manual = {
+        question,
+        spread_id: spreadId,
+        cards: slots.map((slot) => ({
+          position: slot.positionId,
+          card_id: slot.card.card_id,
+          orientation: slot.card.orientation,
+        })),
+      }
+      if (intent) view.manual.intent = intent
+      if (sessionId) view.manual.session_id = sessionId
+    }
+    this.setData({ busy: true })
+    getApp().globalData.readingView = view
+    navigation.open({
+      url: "/pages/reading/reading",
+      success: () => { if (!this._left) this.setData({ busy: false }) },
+      fail: () => {
+        this.setData({ busy: false })
+        api.fail("打开解析页失败")
+      },
+    })
   },
 })
 
@@ -1105,6 +1112,8 @@ export default definition
 <style scoped>
 .page {
   min-height: 100vh;
+  /* Contain the oversized table without limiting the height of long spreads. */
+  overflow: hidden;
   padding: 8rpx 40rpx 48rpx;
   box-sizing: border-box;
   display: flex;
@@ -1299,12 +1308,6 @@ export default definition
   margin-top: 16rpx;
 }
 
-.flow.revealing .deck-window,
-.flow.revealing .deck-track,
-.flow.revealing .deck-pane {
-  overflow: visible;
-}
-
 .online-drawn {
   position: relative;
   z-index: 6;
@@ -1363,18 +1366,18 @@ export default definition
 
 .deck-track {
   display: flex;
-  width: 200%;
+  width: 100%;
   align-items: stretch;
   transform: translateX(0);
   transition: transform 780ms cubic-bezier(0.4, 0, 0.15, 1);
 }
 
 .deck-track.show-offline {
-  transform: translateX(-50%);
+  transform: translateX(-100%);
 }
 
 .deck-pane {
-  width: 50%;
+  width: 100%;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -1780,17 +1783,14 @@ export default definition
 }
 
 .scatter {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
+  display: grid;
+  width: 100%;
   pointer-events: auto;
 }
 
 .table-card {
-  position: absolute;
-  width: 7%;
+  position: relative;
+  min-width: 0;
   pointer-events: auto;
 }
 
@@ -1799,13 +1799,31 @@ export default definition
   pointer-events: none;
 }
 
-.table-card-spin {
+.scatter.dealing,
+.dealing .table-card {
+  pointer-events: none;
+}
+
+.dealing .table-card:not(.taken) {
+  animation-name: deal-card;
+  animation-timing-function: cubic-bezier(0.22, 0.72, 0.22, 1);
+  animation-fill-mode: both;
+}
+
+@keyframes deal-card {
+  to { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.table-card-back {
   width: 100%;
-  transform-origin: center center;
   filter: drop-shadow(0 8rpx 10rpx rgba(0, 0, 0, 0.45));
 }
 
-.table-card.lift:not(.taken) .table-card-spin {
+.dealing .table-card-back {
+  filter: drop-shadow(0 2rpx 2rpx rgba(0, 0, 0, 0.25));
+}
+
+.table-card.lift:not(.taken) .table-card-back {
   animation: card-glow 480ms ease-in-out infinite alternate;
 }
 
@@ -2061,6 +2079,12 @@ export default definition
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dealing .table-card:not(.taken) {
+    animation-delay: 0ms !important;
+    animation-duration: 1ms !important;
+    transform: none !important;
+  }
+
   .flip,
   .flip-face,
   .online-drawn .slot-face,
@@ -2073,7 +2097,7 @@ export default definition
   .sheet-dim,
   .flip.landing,
   .flyer.move,
-  .table-card-spin,
+  .table-card-back,
   .ribbon-card,
   .deck-track,
   .mode,

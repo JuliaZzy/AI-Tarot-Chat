@@ -39,7 +39,7 @@ class Store(ABC):
     async def set_json(self, key: str, value, ttl: int | None = None) -> None:
         await self.set(key, json.dumps(value, ensure_ascii=False), ttl)
 
-    async def reserve_job(self, owner: str, job_id: str, limit: int) -> str:
+    async def reserve_job(self, owner: str, job_id: str, limit: int, *, initial: dict | None = None) -> str:
         """MemoryStore operations don't suspend. Redis overrides this atomically."""
         key = f"client-job:{owner}:{job_id}"
         if await self.get(key) is not None:
@@ -48,8 +48,14 @@ class Store(ABC):
             return "limited"
         if not await self.set_nx(f"client-job-active:{owner}", job_id, 240):
             return "busy"
-        await self.set_json(key, {"status": "pending"}, 600)
+        await self.set_json(key, initial or {"status": "pending"}, 600)
         return "created"
+
+    async def finish_job(self, owner: str, job_id: str, result: dict) -> None:
+        lock = f"client-job-active:{owner}"
+        if await self.get(lock) == job_id:
+            await self.delete(lock)
+        await self.publish_json(f"client-job:{owner}:{job_id}", result, 600)
 
     @abstractmethod
     async def publish_json(self, key: str, value: dict, ttl: int) -> None:
@@ -145,7 +151,7 @@ class RedisStore(Store):
     async def set(self, key: str, value: str, ttl: int | None = None) -> None:
         await self.client.set(key, value, ex=ttl)
 
-    async def reserve_job(self, owner: str, job_id: str, limit: int) -> str:
+    async def reserve_job(self, owner: str, job_id: str, limit: int, *, initial: dict | None = None) -> str:
         # One round trip through the tunnel. A lost acknowledgement can be
         # retried with the same job id, even after the result is available.
         result = await self.client.eval("""
@@ -154,13 +160,38 @@ class RedisStore(Store):
             if n == 1 then redis.call('EXPIRE', KEYS[2], 60) end
             if n > tonumber(ARGV[2]) then return 'limited' end
             if not redis.call('SET', KEYS[3], ARGV[1], 'EX', 240, 'NX') then return 'busy' end
-            redis.call('SET', KEYS[1], '{"status":"pending"}', 'EX', 600)
+            redis.call('SET', KEYS[1], ARGV[3], 'EX', 600)
             return 'created'
-        """, 3, f"client-job:{owner}:{job_id}", f"rate:{owner}", f"client-job-active:{owner}", job_id, limit)
+        """, 3, f"client-job:{owner}:{job_id}", f"rate:{owner}", f"client-job-active:{owner}",
+            job_id, limit, json.dumps(initial or {"status": "pending"}))
         return result.decode()
+
+    async def finish_job(self, owner: str, job_id: str, result: dict) -> None:
+        # A client may submit its next question as soon as it sees the result.
+        # An expired worker must never release a newer job's lock.
+        await self.client.eval("""
+            redis.call('SET', KEYS[1], ARGV[2], 'EX', 600)
+            if redis.call('GET', KEYS[2]) == ARGV[1] then
+                redis.call('DEL', KEYS[2])
+            end
+            redis.call('PUBLISH', KEYS[1], ARGV[2])
+        """, 2, f"client-job:{owner}:{job_id}", f"client-job-active:{owner}",
+            job_id, json.dumps(result, ensure_ascii=False))
 
     async def publish_json(self, key: str, value: dict, ttl: int) -> None:
         data = json.dumps(value, ensure_ascii=False)
+        if value.get("status") == "pending" and "partial" in value:
+            # A cancelled/timed-out write may still reach Redis on another
+            # socket after completion. Never resurrect a job or move it back.
+            await self.client.eval("""
+                local raw = redis.call('GET', KEYS[1])
+                if not raw then return end
+                local current = cjson.decode(raw)
+                if current.status ~= 'pending' or (current.revision or 0) >= tonumber(ARGV[3]) then return end
+                redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+                redis.call('PUBLISH', KEYS[1], ARGV[1])
+            """, 1, key, data, ttl, value["revision"])
+            return
         async with self.client.pipeline() as pipe:
             pipe.set(key, data, ex=ttl)
             pipe.publish(key, data)
@@ -217,6 +248,9 @@ async def connect_store(url: str) -> Store:
     except asyncio.CancelledError:
         await client.aclose()
         raise
+    except redis.AuthenticationError as exc:
+        await client.aclose()
+        raise RuntimeError("Redis 认证失败") from exc
     except (redis.ConnectionError, redis.TimeoutError) as exc:
         await client.aclose()
         log.warning("redis_startup_unavailable", error=type(exc).__name__)

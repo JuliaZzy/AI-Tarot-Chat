@@ -22,6 +22,23 @@ const CATALOG_IDS = [
   "celtic_cross",
 ]
 
+const ASK_TITLES = [
+  "此刻想问什么",
+  "说说你的心事",
+  "最近在烦什么",
+  "想聊点什么",
+  "写下你的疑问",
+  "心中所问",
+]
+
+function randomAskTitle() {
+  const beijingHour = new Date(Date.now() + 8 * 60 * 60 * 1000).getUTCHours()
+  const titles = beijingHour >= 20 || beijingHour <= 5
+    ? ["今晚想问什么", ...ASK_TITLES]
+    : ASK_TITLES
+  return titles[Math.floor(Math.random() * titles.length)]
+}
+
 // const CATEGORIES = [
 //   { id: "relationship", label: "爱情" },
 //   { id: "career", label: "事业" },
@@ -79,13 +96,13 @@ function groupSpreads(spreads) {
 
 const pageData = {
   question: "",
+  askTitle: "此刻想问什么",
   hasPrompt: false,
   modal: false,
   editorExpanded: false,
   editorFocused: false,
   editorTop: 0,
-  keyboardInset: 0,
-  compactEditor: false,
+  editorBottom: 0,
   step: "ask",
   recId: "",
   clarifyQuestion: "",
@@ -115,10 +132,12 @@ Page({
       this._viewportChanged = () => this.updateEditorBounds()
       this._viewport.addEventListener("resize", this._viewportChanged)
       this._viewport.addEventListener("scroll", this._viewportChanged)
+    } else {
+      this._restWindow = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
     }
   },
-  onResize() {
-    this.updateEditorBounds()
+  onResize(e) {
+    this.updateEditorBounds(undefined, e && e.size)
   },
   onUnload() {
     clearTimeout(this._modalTimer)
@@ -128,24 +147,30 @@ Page({
       this._viewport.removeEventListener("scroll", this._viewportChanged)
     }
   },
-  updateEditorBounds(height = this.data.keyboardInset) {
-    if (!this.data.modal || this.data.modalClosing) return
+  updateEditorBounds(height = this._keyboardHeight || 0, size) {
     const viewport = this._viewport
-    let editorTop, keyboardInset, compactEditor
+    let editorTop, editorBottom
     if (viewport) {
-      // The WebView may already resize the layout or pan it to the caret.
+      // Follow the visual viewport even when the WebView also resizes or pans.
       editorTop = Math.max(0, Math.round(viewport.offsetTop))
-      keyboardInset = Math.max(0, Math.round(window.innerHeight - viewport.height - editorTop))
-      compactEditor = viewport.height < Math.min(window.innerWidth, 480)
+      editorBottom = Math.min(window.innerHeight, Math.round(viewport.height + editorTop))
     } else {
       const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
+      const current = size || info
       const menu = wx.getMenuButtonBoundingClientRect && wx.getMenuButtonBoundingClientRect()
       editorTop = (menu && menu.bottom) || info.statusBarHeight || 0
-      keyboardInset = Math.max(0, Number(height) || 0)
-      compactEditor = info.windowHeight - editorTop - keyboardInset < info.windowWidth
+      if (!this._restWindow || !this.data.modal || current.windowWidth !== this._restWindow.windowWidth ||
+          current.windowHeight > this._restWindow.windowHeight) {
+        this._restWindow = current
+      }
+      this._keyboardHeight = Math.max(0, Number(height) || 0)
+      // Some hosts already shorten the window when the native keyboard opens.
+      editorBottom = Math.min(current.windowHeight, this._restWindow.windowHeight - this._keyboardHeight)
     }
-    if (editorTop !== this.data.editorTop || keyboardInset !== this.data.keyboardInset || compactEditor !== this.data.compactEditor) {
-      this.setData({ editorTop, keyboardInset, compactEditor })
+    if (!this.data.modal || this.data.modalClosing) return
+    editorBottom = Math.max(editorTop, editorBottom)
+    if (editorTop !== this.data.editorTop || editorBottom !== this.data.editorBottom) {
+      this.setData({ editorTop, editorBottom })
     }
   },
   onEditorFocus(e) {
@@ -182,6 +207,7 @@ Page({
       modal: true,
       modalClosing: false,
       step: "ask",
+      askTitle: randomAskTitle(),
       hasPrompt: !!String(this.data.question || "").trim(),
     })
     this.updateEditorBounds(0)
@@ -371,6 +397,7 @@ Page({
     this.dismissKeyboard()
     const asking = this.data.step === "clarify"
     const text = String(asking ? this.data.clarifyAnswer : this.data.question).trim()
+    const started = Date.now()
     this.setData({ busy: true })
     try {
       const data = asking
@@ -397,6 +424,7 @@ Page({
         question,
         intent: data.intent || null,
         recommendations,
+        recommendTiming: { started, received: Date.now(), recId: data.rec_id },
         focus: (data.focus || "").trim() || question,
         spreadId: "",
         spreadName: "",

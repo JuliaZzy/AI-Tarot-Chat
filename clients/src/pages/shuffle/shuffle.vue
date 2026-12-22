@@ -101,7 +101,7 @@ const definition = definePage({
       intent: ritual.intent || null,
       spreadId: ritual.spreadId,
       spreadName: ritual.spreadName || "洗牌",
-      sessionId: ritual.sessionId || "",
+      sessionId: (ritual.drawId && ritual.drawSessionId) || ritual.sessionId || "",
       drawId: ritual.drawId || "",
       drawToken: ritual.drawToken || "",
       loadError: "",
@@ -136,12 +136,14 @@ const definition = definePage({
     if (this.data.intent) payload.intent = this.data.intent
     if (this.data.sessionId) payload.session_id = this.data.sessionId
     const data = await api.post("/draws", payload)
+    if (this._left || this.data.leaving) return
     // Older servers may ignore the flag; keep the explicit shuffle as a fallback.
     this._initialShuffleReady = data.state === "shuffled"
     const ritual = getApp().globalData.ritual || {}
     ritual.drawId = data.draw_id
     ritual.drawToken = data.token || ""
-    ritual.sessionId = data.session_id
+    // A new online session is only persisted after all cards are picked.
+    ritual.drawSessionId = data.session_id
     ritual.cut = false
     ritual.significator = null
     ritual.drawSpent = false
@@ -226,7 +228,7 @@ const definition = definePage({
       const ritual = getApp().globalData.ritual || {}
       ritual.drawId = this.data.drawId
       ritual.drawToken = data.token || this.data.drawToken
-      ritual.sessionId = this.data.sessionId
+      ritual.drawSessionId = this.data.sessionId
       ritual.cut = true
       ritual.significator = significator
       ritual.mode = "online"
@@ -246,6 +248,7 @@ const definition = definePage({
   },
   enterOffline() {
     if (this.data.leaving || this.data.busy) return
+    this.setData({ leaving: true })
     const ritual = getApp().globalData.ritual || {}
     ritual.mode = "offline"
     ritual.cut = false

@@ -1,42 +1,75 @@
-import json
+import re
+from time import monotonic
 
 import structlog
 from langgraph.types import interrupt
+from pydantic import ValidationError
 
 from app.domain.spreads import SPREADS
-from app.graphs.recommend.state import MAX_CLARIFY, Intent, SpreadChoice
+from app.graphs.recommend.prompts import focus_source, recommendation_request, summary_prompt
+from app.graphs.recommend.state import FOCUS_LIMIT, MAX_CLARIFY, FocusSummary, Intent, RerankItem
 from app.llm.client import current_llm
-from app.llm.prompting import CHOOSE_PROMPT, INTENT_PROMPT
-from app.llm.structured import ainvoke_structured
-from app.recommend.index import catalog_text
+from app.llm.structured import ainvoke_fields_once, ainvoke_structured
 
 log = structlog.get_logger()
 
 
-async def understand_intent(state: dict, config) -> dict:
+def focus_line(state: dict) -> str:
+    source = focus_source(state)
+    value = (state.get("intent") or {}).get("short_question")
+    if source and len(source) <= FOCUS_LIMIT:
+        if value == source:
+            return value
+        log.warning("intent_focus_mismatch", missing=not value)
+        return source
+    short = value.strip().strip("“”\"'「」").strip() if isinstance(value, str) else ""
+    truncated = source.startswith(short) or short.endswith(("…", "...", "，", "、"))
+    if short and len(short) <= FOCUS_LIMIT and not truncated:
+        return short
+
+    # 模型漏填或格式错误时，只取原文中完整的问句，不按字数截断。
+    log.warning("intent_focus_invalid", length=len(short))
+    for sentence in reversed(re.split(r"(?<=[。！？!?；])", source)):
+        sentence = sentence.strip()
+        if 1 < len(sentence) <= FOCUS_LIMIT and sentence.endswith(("？", "?")):
+            return sentence
+    return "关于这件事，我最想弄清楚的是什么？"
+
+
+async def summarize_focus(question: str, config) -> str:
+    started = monotonic()
+    state = {"question": question}
+    prompt = summary_prompt(question)
     llm = current_llm(config, temperature=0.2, role="fast")
-    extra = "\n".join(state.get("clarifications") or [])
-    text = state.get("question") or ""
-    if extra:
-        text = f"{text}\n补充：{extra}"
-    prompt = f"{INTENT_PROMPT}\n\n用户文本：\n{text}"
     try:
-        intent = await ainvoke_structured(llm, Intent, prompt, config)
-        return {"intent": intent.model_dump()}
-    except Exception:
-        log.warning("intent_failed")
-        return {"intent": {}}
+        fields = await ainvoke_fields_once(llm, FocusSummary.model_json_schema(), prompt, config)
+    except Exception as exc:
+        log.warning("focus_failed", error=type(exc).__name__)
+        fields = {}
+    focus = focus_line({**state, "intent": fields})
+    log.info("focus_finished", prompt_chars=len(prompt), elapsed_ms=round((monotonic() - started) * 1000))
+    return focus
+
+
+def _validated_intent(state: dict, raw, *, allow_clarification: bool) -> Intent:
+    fields = raw.copy() if isinstance(raw, dict) else {}
+    fields["short_question"] = focus_line({**state, "intent": fields})
+    try:
+        intent = Intent.model_validate(fields)
+    except ValidationError as exc:
+        # 单个错误字段使用默认值，保留其余意图和推荐结果。
+        for error in exc.errors():
+            fields.pop(error["loc"][0], None)
+        log.warning("intent_fields_invalid", count=exc.error_count())
+        intent = Intent.model_validate(fields)
+    if not allow_clarification or not (intent.needs_clarification and (intent.clarification_question or "").strip()):
+        intent.needs_clarification = False
+        intent.clarification_question = None
+    return intent
 
 
 def route_after_intent(state: dict) -> str:
-    intent = state.get("intent") or {}
-    if (
-        intent.get("needs_clarification")
-        and intent.get("clarification_question")
-        and state.get("clarify_count", 0) < MAX_CLARIFY
-    ):
-        return "ask_user"
-    return "choose"
+    return "ask_user" if state["intent"]["needs_clarification"] else "finalize"
 
 
 def ask_user(state: dict) -> dict:
@@ -53,16 +86,20 @@ def ask_user(state: dict) -> dict:
 
 def accepted_choices(items) -> list[dict]:
     chosen = []
+    if not isinstance(items, list):
+        return chosen
     for item in items:
-        spread_id = item["spread_id"] if isinstance(item, dict) else item.spread_id
-        reason = item.get("reason") if isinstance(item, dict) else item.reason
-        spread = SPREADS.get(spread_id)
+        try:
+            choice = RerankItem.model_validate(item)
+        except ValidationError:
+            continue
+        spread = SPREADS.get(choice.spread_id)
         if spread is None or any(row["spread_id"] == spread.id for row in chosen):
             continue
         chosen.append(
             {
                 "spread_id": spread.id,
-                "reason": (reason or "").strip() or spread.description,
+                "reason": choice.reason.strip() or spread.description,
                 "score": 1.0,
             }
         )
@@ -71,37 +108,26 @@ def accepted_choices(items) -> list[dict]:
     return chosen
 
 
-def focus_line(state: dict) -> str:
-    question = " ".join((state.get("question") or "").split())
-    extras = [" ".join(str(item).split()) for item in (state.get("clarifications") or []) if str(item).strip()]
-    source = f"{question}；{extras[-1]}" if question and extras else (question or (extras[-1] if extras else ""))
-    if not source:
-        return "此刻最想问清的一件事"
-    if len(source) <= 25:
-        return source
-    short = (state.get("intent") or {}).get("short_question") or ""
-    short = " ".join(short.strip().strip("“”\"'「」").split())
-    return (short or source)[:20]
-
-
 async def choose_spreads(state: dict, config) -> dict:
+    started = monotonic()
     llm = current_llm(config, temperature=0.2, role="fast")
-    prompt = (
-        CHOOSE_PROMPT.replace("{catalog}", catalog_text())
-        .replace("{question}", state.get("question") or "")
-        .replace("{clarifications}", json.dumps(state.get("clarifications") or [], ensure_ascii=False))
-        .replace("{intent}", json.dumps(state.get("intent") or {}, ensure_ascii=False))
-    )
+    allow_clarification = state.get("clarify_count", 0) < MAX_CLARIFY and not state.get("clarifications")
+    prompt, schema = recommendation_request(state, allow_clarification=allow_clarification)
     try:
-        result = await ainvoke_structured(llm, SpreadChoice, prompt, config)
-        items = result.items
-    except Exception:
-        log.warning("choose_failed")
-        items = []
-    return {"recommendations": accepted_choices(items)}
+        result = await ainvoke_structured(llm, schema, prompt, config)
+    except Exception as exc:
+        log.warning("choose_failed", error=type(exc).__name__)
+        result = {}
+    intent = _validated_intent(state, result.get("intent"), allow_clarification=allow_clarification)
+    chosen = [] if intent.needs_clarification else accepted_choices(result.get("items"))
+    log.info("choose_finished", prompt_chars=len(prompt), count=len(chosen),
+             needs_clarification=intent.needs_clarification,
+             elapsed_ms=round((monotonic() - started) * 1000))
+    return {"intent": intent.model_dump(), "recommendations": chosen}
 
 
 def finalize(state: dict) -> dict:
+    started = monotonic()
     cleaned = []
     for item in state.get("recommendations") or []:
         spread = SPREADS.get(item.get("spread_id"))
@@ -115,8 +141,10 @@ def finalize(state: dict) -> dict:
                 "score": item.get("score", 0),
             }
         )
-    return {
+    result = {
         "recommendations": cleaned[:3],
         "intent": state.get("intent") or {},
         "focus": focus_line(state),
     }
+    log.info("recommend_finalized", elapsed_ms=round((monotonic() - started) * 1000))
+    return result

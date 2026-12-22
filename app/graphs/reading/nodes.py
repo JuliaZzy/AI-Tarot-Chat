@@ -12,9 +12,10 @@ from app.domain.errors import PromptError
 from app.domain.spreads import SPREADS, ask_date
 from app.graphs.stream import emit
 from app.llm.client import current_llm, llm_slot
-from app.llm.guard import check_follow, check_output, strip_care_marker, unsupported_terms
+from app.llm.guard import check_cards, check_follow, check_output, missing_imagery, strip_care_marker, unsupported_terms
 from app.llm.prompting import build_messages, compact_turn, reading_layout
-from app.llm.text import address_reader, message_text, usage_pair
+from app.llm.sections import normalize_answer, reading_blocks
+from app.llm.text import message_text, usage_pair
 from app.llm.tracing import model_run_config
 from app.memory import repository as repo
 from app.memory.online_draws import save_online
@@ -23,13 +24,18 @@ log = structlog.get_logger()
 
 
 async def _quiet(label: str, awaitable, default):
+    started = time.perf_counter()
     try:
         return await awaitable
     except PromptError:
         raise
-    except Exception:
-        log.warning("context_degraded", part=label)
+    except Exception as exc:
+        log.warning("context_degraded", part=label, error=type(exc).__name__)
         return default
+    finally:
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        if elapsed_ms >= 1000:
+            log.warning("context_read_slow", part=label, elapsed_ms=elapsed_ms)
 
 
 def _draw_payload(draw) -> dict:
@@ -210,49 +216,65 @@ async def generate(state: dict, config) -> dict:
     follow = bool(state.get("follow"))
     drawn = [card["display_name"] for card in resolved]
     first_token = None
+    user_text = _user_text(state)
     streamed: list[str] = []
+    published = 0
+    blocked = False
 
     def push(text: str) -> None:
-        nonlocal first_token
+        nonlocal first_token, published, blocked
         if first_token is None:
             first_token = time.perf_counter()
             log.info("reading_first_token", session_id=state.get("session_id"),
                      model_ms=round((first_token - acquired) * 1000))
+        streamed.append(text)
         if follow:
-            streamed.append(text)
             emit({"type": "token", "t": text})
+        elif not blocked and "\n" in text:
+            # A heading can span packets. Only trust newline-terminated lines.
+            closed = "".join(streamed).rsplit("\n", 1)[0]
+            blocks = reading_blocks(normalize_answer(closed, follow=False), len(drawn), final=False)
+            for body in blocks[published:]:
+                if check_cards(body, drawn) or unsupported_terms(body, user_text):
+                    blocked = True
+                    break
+                emit({"type": "section", "index": published, "text": body})
+                published += 1
 
     async with llm_slot():
         acquired = time.perf_counter()
         log.info("llm_start", session_id=state.get("session_id"), queue_ms=round((acquired - started) * 1000))
-        raw, usage = await _collect(llm, messages, config, push)
-        answer = address_reader(raw)
-        user_text = _user_text(state)
-        if follow:
-            errors = check_follow(answer, drawn)
-        elif resolved:
-            errors = check_output(answer, len(resolved), drawn, imagery_keys=_imagery_keys(state, resolved))
-        else:
-            errors = []
-        risky = [] if answer.lstrip().startswith("[关怀]") else unsupported_terms(answer, user_text)
-        if errors or risky:
+        usage = None
+        for attempt in range(2):
+            # Keep the rewrite private until it passes the same checks as the first draft.
+            raw, current_usage = await _collect(llm, messages, config, push if not attempt else None)
+            usage = _merge_usage(usage, current_usage)
+            answer = normalize_answer(raw, follow=follow)
+            care = answer.startswith("[关怀]")
+            errors = check_follow(answer, drawn) if follow else check_output(answer, len(drawn), drawn)
+            if not strip_care_marker(answer).strip():
+                errors.append("回答不能为空")
+            risky = [] if care else unsupported_terms(answer, user_text)
+            if not errors and not risky:
+                break
+            if attempt:
+                log.warning("reading_rejected", session_id=state.get("session_id"), errors=errors, risky=risky)
+                raise PromptError("任务失败，解读未通过校验", 422)
             log.warning("reading_retry", session_id=state.get("session_id"), errors=errors, risky=risky)
-            retry = messages + [
+            if follow:
+                emit({"type": "reset"})
+            messages += [
                 AIMessage(content=raw),
                 HumanMessage(content=_revision(errors, follow=follow, risky=risky)),
             ]
-            if follow:
-                streamed.clear()
-                emit({"type": "reset"})
-            raw, second = await _collect(llm, retry, config, push if follow else None)
-            usage = _merge_usage(usage, second)
-            answer = address_reader(raw)
-            still = unsupported_terms(answer, user_text)
-            if still:
-                log.warning("unsupported_terms", session_id=state.get("session_id"), terms=still)
+        keys = _imagery_keys(state, resolved)
+        if keys and not care:
+            missing = missing_imagery(answer, keys)
+            if missing:
+                log.info("reading_imagery_paraphrased", sections=missing)
         answer = strip_care_marker(answer)
     if follow:
-        if "".join(streamed) != answer:
+        if attempt or "".join(streamed) != answer:
             emit({"type": "replace", "t": answer})
     elif answer:
         emit({"type": "token", "t": answer})
@@ -266,6 +288,7 @@ async def generate(state: dict, config) -> dict:
 
 
 async def persist(state: dict, config=None) -> dict:
+    started = time.perf_counter()
     runtime = get_runtime()
     settings = get_settings()
     draw = state.get("draw")
@@ -304,7 +327,9 @@ async def persist(state: dict, config=None) -> dict:
         reading_id = await _write()
     except PromptError:
         raise
-    except Exception:
-        log.warning("persist_retry", session_id=state.get("session_id"))
+    except Exception as exc:
+        log.warning("persist_retry", session_id=state.get("session_id"), error=type(exc).__name__)
         reading_id = await _write()
+    log.info("reading_saved", session_id=state.get("session_id"),
+             elapsed_ms=round((time.perf_counter() - started) * 1000))
     return {"reading_id": reading_id, "risk": state.get("risk", "ok"), "answer": answer}

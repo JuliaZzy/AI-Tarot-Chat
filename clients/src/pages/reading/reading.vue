@@ -1,7 +1,7 @@
 <!-- Generated from miniprogram/pages/reading/reading; edit the source and run npm run sync. -->
 <template>
 <view class="page">
-  <nav-bar title="牌面解析" :show-back="(true)" :back-home="(true)" :show-bookmark="(true)" @bookmark="save" />
+  <nav-bar title="牌面解析" :show-back="(true)" :back-home="(true)" :show-bookmark="(!busy || hasReading)" @bookmark="save" />
 
   <view :class="&quot;flow &quot; + (motion === 'page-leave' ? 'page-leave' : '')">
   <view :class="&quot;enter &quot; + (motion === 'page-enter' ? 'page-enter' : '')">
@@ -10,39 +10,59 @@
     <text class="ask-text">“{{question}}”</text>
   </view>
 
-  <view class="spread">
+  <view v-if="cards.length" :class="&quot;spread count-&quot; + (cards.length)">
     <view v-for="(item, index) in cards" :key="item.index" class="slot">
-      <card-face :src="(item.image)" :name="(item.name)" :reversed="(item.orientation === 'reversed')" />
-      <text class="slot-line"><text class="slot-no mono">{{item.index}}</text> {{item.position}} · {{item.name}}（{{item.side}}）</text>
+      <view class="thumbnail">
+        <card-face :src="(item.image)" :name="(item.name)" :reversed="(item.orientation === 'reversed')" />
+      </view>
+      <text class="slot-name">{{item.name}}</text>
+      <text class="slot-position">{{item.position}}</text>
+      <text :class="&quot;slot-side &quot; + (item.orientation === 'reversed' ? 'reverse' : '')"><text class="mono">{{item.index}}</text> · {{item.side}}</text>
     </view>
   </view>
 
-  <view v-if="!hasReading" class="panel">
-    <text class="missing">这组牌还没有解读。</text>
-    <button class="btn-primary block" hover-class="pressed" :disabled="(busy)" @tap="generate">生成解读</button>
+  <view v-if="!hasReading &amp;&amp; !busy" class="panel">
+    <text class="missing">{{readingError || "这组牌还没有解读。"}}</text>
+    <button v-if="drawId" class="btn-primary block" hover-class="pressed" @tap="generate">生成解读</button>
   </view>
   </view>
 
-  <template v-if="hasReading">
+  <template v-if="hasReading || busy">
     <view class="articles">
-      <view class="summary rise" :style="&quot;animation-delay: &quot; + (summaryDelay) + &quot;ms&quot;">
-        <view class="summary-head">
+      <view :class="&quot;summary overall fold arrive &quot; + (overallOpen ? 'open' : '')">
+        <view class="summary-head" :hover-class="(overall ? 'pressed' : 'none')" @tap="toggleOverall" aria-role="button" :aria-disabled="(!overall)" :aria-expanded="(overallOpen)">
           <text class="article-title serif">综合星象指引</text>
-          <text class="spark">✦</text>
+          <view class="overall-state">
+            <template v-if="!overall">
+              <text>解读中</text>
+              <text class="spark waiting-star">✦</text>
+            </template>
+            <template v-else>
+              <text v-if="!overallOpen">已完成</text>
+              <text class="fold-mark">›</text>
+            </template>
+          </view>
         </view>
-        <rich-text class="rich" :nodes="(overallNodes)" />
+        <view class="fold-body" :aria-hidden="(!overallOpen)">
+          <view class="fold-inner">
+            <rich-text v-if="overall" class="rich" :nodes="(overallNodes)" />
+          </view>
+        </view>
       </view>
 
       <template v-if="showSplit">
         <template v-for="(item, index) in cards" :key="item.index">
-          <view v-if="cardNotes[index]" :class="&quot;article fold rise &quot; + (item.open ? 'open' : '')" :style="&quot;animation-delay: &quot; + (item.delay) + &quot;ms&quot;">
+          <view v-if="cardNotes[index]" :class="&quot;article fold arrive &quot; + (item.open ? 'open' : '')" :style="&quot;animation-delay: &quot; + (item.delay) + &quot;ms&quot;">
             <view class="card-line" hover-class="pressed" :data-index="(index)" @tap="toggleCard">
+              <view class="card-thumb">
+                <card-face :src="(item.image)" :name="(item.name)" :reversed="(item.orientation === 'reversed')" />
+              </view>
               <view class="card-id">
                 <text class="card-no mono">{{item.index}}</text>
                 <text class="card-pos">{{item.position}}</text>
-                <text class="card-dot">·</text>
-                <text class="card-name serif">{{item.name}}</text>
-                <text class="card-side">（{{item.side}}）</text>
+                <view class="card-divider" aria-hidden="true"></view>
+                <text class="card-name">{{item.name}}</text>
+                <text class="card-side">{{item.side}}</text>
               </view>
               <text class="fold-mark">›</text>
             </view>
@@ -54,7 +74,7 @@
           </view>
         </template>
       </template>
-      <view v-else-if="cardSection" :class="&quot;article fold rise &quot; + (cardSectionOpen ? 'open' : '')" style="animation-delay: 80ms">
+      <view v-else-if="cardSection" :class="&quot;article fold arrive &quot; + (cardSectionOpen ? 'open' : '')" style="animation-delay: 80ms">
         <view class="card-line" hover-class="pressed" @tap="toggleSection">
           <text class="article-title serif">逐张解读</text>
           <text class="fold-mark">›</text>
@@ -65,8 +85,17 @@
           </view>
         </view>
       </view>
+      <view v-if="staged &amp;&amp; adviceNodes.length" class="summary arrive">
+        <view class="summary-head">
+          <text class="article-title serif">建议与反思</text>
+          <text class="spark">✦</text>
+        </view>
+        <rich-text class="rich" :nodes="(adviceNodes)" />
+      </view>
     </view>
   </template>
+
+  <ritual-wait v-if="busy &amp;&amp; !hasReading" wave />
 
   <view v-if="hasReading &amp;&amp; followups.length" class="thread">
     <view v-for="(item, index) in followups" :key="item.id" class="turn">
@@ -74,29 +103,31 @@
         <text class="bubble-text">{{item.question}}</text>
       </view>
       <view class="bubble theirs">
-        <text class="who">占卜师</text>
-        <text v-if="item.pending" class="stream-text">{{item.content}}<text class="caret">▍</text></text>
-        <rich-text v-else-if="item.content" class="rich" :nodes="(item.nodes)" />
+        <view class="reply-head">
+          <text class="who">占卜师</text>
+          <view v-if="item.pending" class="reply-wait">
+            <ritual-wait wave compact label="正在思考" />
+          </view>
+        </view>
+        <rich-text v-for="(paragraph, pIndex) in item.paragraphs" :key="paragraph.index" :class="&quot;rich &quot; + (item.live ? 'arrive' : '')" :nodes="(paragraph.nodes)" />
       </view>
     </view>
   </view>
 
-  <view id="follow-end"></view>
   <view v-if="hasReading" class="composer-space" :style="&quot;height: &quot; + (composerHeight + keyboardInset) + &quot;px;&quot;"></view>
   <text v-else class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
   </view>
 
   <view v-if="hasReading" :class="&quot;composer-dock &quot; + (composerFocused ? 'focused' : '') + &quot; &quot; + (keyboardInset ? 'raised' : '')" :style="&quot;bottom: &quot; + (keyboardInset) + &quot;px;&quot;">
     <view class="composer">
-      <textarea class="composer-input" :style="&quot;height: &quot; + (composerLines * 44) + &quot;rpx;&quot;" maxlength="1000" :value="(followQuestion)" placeholder="基于这组牌，继续问" placeholder-class="ph" :disabled="(busy)" confirm-type="send" :adjust-position="(false)" :show-confirm-bar="(false)" aria-label="追问内容" @input="onFollow" @confirm="sendFollow" @focus="onComposerFocus" @blur="onComposerBlur" @linechange="onComposerLineChange" @keyboardheightchange="onComposerKeyboard" />
-      <button class="send" size="mini" hover-class="pressed" :disabled="(busy || !canSend)" aria-label="发送追问" @tap="sendFollow">
+      <textarea class="composer-input" :style="&quot;height: &quot; + (composerLines * 44) + &quot;rpx;&quot;" maxlength="1000" :value="(followQuestion)" placeholder="基于这组牌，继续问" placeholder-class="ph" :disabled="(busy)" confirm-type="send" :fixed="(true)" :adjust-position="(false)" :show-confirm-bar="(false)" aria-label="追问内容" @input="onFollow" @confirm="sendFollow" @focus="onComposerFocus" @blur="onComposerBlur" @linechange="onComposerLineChange" @keyboardheightchange="onComposerKeyboard" />
+      <button class="send" size="mini" hover-class="pressed" :disabled="(busy || !canSend)" aria-label="发送追问" @mousedown="keepComposerFocus" @tap="sendFollow">
         <view class="send-arrow" aria-hidden="true"></view>
       </button>
     </view>
-    <text class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
+    <text v-if="!composerFocused &amp;&amp; !keyboardInset" class="disclaimer">仅供娱乐与自我反思，不替代医疗、法律或财务建议。</text>
   </view>
 
-  <ritual-wait v-if="waitLabel" cover :cycle="(waitLabel === '正在解读')" :label="(waitLabel)" />
   <veil />
 </view>
 
@@ -109,14 +140,19 @@ import C2 from '../../components/ritual-wait/ritual-wait.vue'
 import C3 from '../../components/veil/veil.vue'
 import api from "../../utils/api"
 import { toNodes } from "../../utils/markdown"
-import { parseReading, separateCardReading, splitCardNotes } from "../../utils/reading"
+import { parseReading, separateCardReading, splitCardNotes, readingStages } from "../../utils/reading"
+
+function followParagraphs(text) {
+  return (text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    .map((line, index) => ({ index, nodes: toNodes(line, { color: "#c1c8c5" }) }))
+}
 
 function decorateFollowups(items) {
   return (items || []).map((item) => ({
     id: item.id,
     question: item.question,
     content: item.content || "",
-    nodes: toNodes(item.content, { color: "#c1c8c5" }),
+    paragraphs: followParagraphs(item.content),
     pending: !!item.pending,
   }))
 }
@@ -130,6 +166,7 @@ const definition = definePage({
     cards: [],
     followups: [],
     overall: "",
+    overallOpen: false,
     overallNodes: [],
     advice: [],
     cardNotes: [],
@@ -140,6 +177,9 @@ const definition = definePage({
     showSplit: false,
     cardSectionOpen: false,
     hasReading: false,
+    staged: false,
+    readingError: "",
+    adviceNodes: [],
     followQuestion: "",
     canSend: false,
     composerFocused: false,
@@ -147,13 +187,13 @@ const definition = definePage({
     composerHeight: 0,
     keyboardInset: 0,
     busy: false,
-    waitLabel: "",
-    summaryDelay: 0,
     motion: "",
   },
   onUnload() {
     this._left = true
-    clearTimeout(this._focusTimer)
+    // Unsubscribe locally. The accepted job owns generation and persistence.
+    if (this._stages) this._stages.stop()
+    if (this._readingTask) this._readingTask.cancel()
     if (this._viewport) {
       this._viewport.removeEventListener("resize", this._viewportChanged)
       this._viewport.removeEventListener("scroll", this._viewportChanged)
@@ -161,12 +201,18 @@ const definition = definePage({
     if (this._followTask) this._followTask.cancel()
   },
   onLoad() {
+    this._readingStarted = false
     const view = getApp().globalData.readingView
     if (!view) {
       uni.reLaunch({ url: "/pages/home/home" })
       return
     }
-    this.show(view)
+    if (!view.content && (view.beginReading || view.jobId)) {
+      delete view.beginReading
+      this.startReading(view)
+    } else {
+      this.show(view)
+    }
     // H5 / Capacitor: the visual viewport shrinks even when the layout viewport does not.
     if (typeof window !== "undefined" && window.visualViewport) {
       this._viewport = window.visualViewport
@@ -176,14 +222,83 @@ const definition = definePage({
       }
       this._viewport.addEventListener("resize", this._viewportChanged)
       this._viewport.addEventListener("scroll", this._viewportChanged)
+    } else {
+      this._restWindow = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync()
     }
   },
   onReady() {
     this.measureComposer()
   },
-  onResize() {
+  onPageScroll({ scrollTop }) {
+    // Once the reader has moved, only their tap may expand the summary.
+    if (scrollTop > 0 && !this.data.overall) this._readingStarted = true
+  },
+  onResize(e) {
     this.measureComposer()
-    if (this._viewportChanged) this._viewportChanged()
+    if (this._viewportChanged) return this._viewportChanged()
+    // A keyboard resize can arrive before the focus event. Keep the unoccluded height.
+    const size = e.size
+    if (!this._restWindow || size.windowWidth !== this._restWindow.windowWidth ||
+        size.windowHeight > this._restWindow.windowHeight) {
+      this._restWindow = size
+    }
+    this.updateNativeKeyboard(this._keyboardHeight, size)
+  },
+  async startReading(view) {
+    const cards = view.cards.map((card) => ({ ...card, open: false, delay: 0 }))
+    this.setData({
+      question: view.question, spreadName: view.spreadName, sessionId: view.sessionId,
+      drawId: view.drawId, cards, motion: "page-enter", busy: true, staged: true, showSplit: true,
+      cardNotes: cards.map(() => ""), cardNodes: cards.map(() => []),
+    })
+    const stages = readingStages(cards, (index, text) => {
+      if (this._left) return
+      if (index < cards.length) {
+        const note = separateCardReading(text)
+        this.setData({
+          [`cardNotes[${index}]`]: note,
+          [`cardNodes[${index}]`]: toNodes(note, { color: "#c1c8c5" }),
+        })
+      } else if (index === cards.length) {
+        this.setOverall(text)
+      } else {
+        this.setData({ adviceNodes: toNodes(text, { color: "#dfe3e1" }) })
+      }
+    }, (result) => {
+      if (this._left) return
+      const drawId = result.draw_id || view.drawId
+      const sessionId = result.session_id || view.sessionId
+      const next = { ...view, drawId, sessionId, content: result.content, readingId: result.reading_id, followups: [] }
+      delete next.manual
+      delete next.jobId
+      if (getApp().globalData.readingView === view) getApp().globalData.readingView = next
+      this.setData({ drawId, sessionId, busy: false, hasReading: true })
+      this.measureComposer()
+    })
+    this._stages = stages
+    try {
+      this._readingTask = api.readingStream(view, stages.update)
+      const result = await this._readingTask.done
+      if (!this._left) stages.complete(result)
+    } catch (error) {
+      stages.stop()
+      if (this._left) return
+      this.setData({
+        busy: false, staged: false, overall: "", overallNodes: [], overallOpen: false,
+        readingError: error.message || "任务失败",
+      })
+    } finally {
+      this._readingTask = null
+    }
+  },
+  setOverall(text) {
+    const patch = { overall: text, overallNodes: toNodes(text, { color: "#dfe3e1", indent: true }) }
+    // Only the first snapshot decides. A correction must preserve a manual fold.
+    if (!this.data.overall) patch.overallOpen = !this._readingStarted
+    this.setData(patch)
+  },
+  toggleOverall() {
+    if (this.data.overall) this.setData({ overallOpen: !this.data.overallOpen })
   },
   show(view) {
     const parsed = parseReading(view.content)
@@ -193,7 +308,9 @@ const definition = definePage({
       const found = pieces.find((piece) => piece.index === index)
       return found ? separateCardReading(found.text) : ""
     })
-    const overall = [parsed.overall || "牌面已经连成一个整体。"].concat(parsed.advice || []).filter(Boolean).join("\n\n")
+    const overall = view.content
+      ? [parsed.overall || "牌面已经连成一个整体。"].concat(parsed.advice || []).filter(Boolean).join("\n\n")
+      : ""
     let seen = 0
     const shown = cards.map((card, index) => {
       const delay = cardNotes[index] ? 80 + seen * 40 : 0
@@ -207,10 +324,10 @@ const definition = definePage({
       sessionId: view.sessionId || "",
       drawId: view.drawId || "",
       motion: this.data.motion === "page-leave" ? "page-leave" : "page-enter",
-      summaryDelay: 0,
       cards: shown,
       followups: decorateFollowups(view.followups),
       overall,
+      overallOpen: !!overall && !this._readingStarted,
       overallNodes: toNodes(overall, { color: "#dfe3e1", indent: true }),
       advice: parsed.advice,
       cardNotes,
@@ -235,11 +352,6 @@ const definition = definePage({
     if (this.$nextTick) this.$nextTick(callback)
     else uni.nextTick(callback)
   },
-  scrollFollow() {
-    this.afterRender(() => {
-      if (!this._left) uni.pageScrollTo({ selector: "#follow-end", duration: 200 })
-    })
-  },
   measureComposer() {
     this.afterRender(() => {
       if (this._left || !this.data.hasReading) return
@@ -253,29 +365,38 @@ const definition = definePage({
     if (keyboardInset === this.data.keyboardInset) return
     this.setData({ keyboardInset })
     this.measureComposer()
-    if (this.data.composerFocused) this.scrollFollow()
+  },
+  updateNativeKeyboard(height, size) {
+    this._keyboardHeight = Math.max(0, Number(height) || 0)
+    // Some hosts already shorten the fixed-position viewport when the keyboard opens.
+    const current = size || (uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync())
+    const resized = this._restWindow && current
+      ? Math.max(0, this._restWindow.windowHeight - current.windowHeight) : 0
+    this.setKeyboardInset(this._keyboardHeight - resized)
   },
   onComposerKeyboard(e) {
-    if (!this._viewport) this.setKeyboardInset(e.detail.height)
+    if (!this._viewport) this.updateNativeKeyboard(e.detail.height)
   },
   onComposerFocus(e) {
     this.setData({ composerFocused: true })
+    this.measureComposer()
     if (this._viewportChanged) this._viewportChanged()
-    else if (e.detail.height !== undefined) this.setKeyboardInset(e.detail.height)
-    this.scrollFollow()
-    clearTimeout(this._focusTimer)
-    this._focusTimer = setTimeout(() => this.scrollFollow(), 350)
+    else if (e.detail.height !== undefined) this.updateNativeKeyboard(e.detail.height)
   },
   onComposerBlur() {
-    clearTimeout(this._focusTimer)
     this.setData({ composerFocused: false })
+    if (!this._viewport) this.updateNativeKeyboard(0)
+    this.measureComposer()
+  },
+  keepComposerFocus(event) {
+    // On H5 a blur restores the disclaimer and moves Send before click fires.
+    if (event.preventDefault) event.preventDefault()
   },
   onComposerLineChange(e) {
     const composerLines = Math.max(2, Math.min(5, e.detail.lineCount || 2))
     if (composerLines === this.data.composerLines) return
     this.setData({ composerLines })
     this.measureComposer()
-    if (this.data.composerFocused) this.scrollFollow()
   },
   save() {
     uni.showToast({ title: "已记入占卜记录", icon: "none" })
@@ -284,6 +405,7 @@ const definition = definePage({
     const index = Number(e.currentTarget.dataset.index)
     const card = this.data.cards[index]
     if (!card) return
+    if (!card.open && !this.data.overall) this._readingStarted = true
     this.setData({ [`cards[${index}].open`]: !card.open })
   },
   toggleSection() {
@@ -295,9 +417,10 @@ const definition = definePage({
   },
   async generate() {
     if (this.data.busy || !this.data.drawId) return
-    this.setData({ busy: true, waitLabel: "正在解读" })
+    this.setData({ busy: true })
     try {
       const reading = await api.post("/readings", { draw_id: this.data.drawId })
+      if (this._left) return
       const next = {
         ...(getApp().globalData.readingView || {}),
         content: reading.content || "",
@@ -307,9 +430,9 @@ const definition = definePage({
       getApp().globalData.readingView = next
       this.show(next)
     } catch (error) {
-      api.fail(error.message)
+      if (!this._left) api.fail(error.message)
     } finally {
-      this.setData({ busy: false, waitLabel: "" })
+      if (!this._left) this.setData({ busy: false })
     }
   },
   async sendFollow() {
@@ -318,21 +441,22 @@ const definition = definePage({
     if (!this.data.sessionId) return api.fail("这次记录没有会话，无法追问")
     const id = Date.now()
     const index = this.data.followups.length
-    const followups = this.data.followups.concat([{ id, question, content: "", nodes: [], pending: true }])
+    const followups = this.data.followups.concat([{ id, question, content: "", paragraphs: [], pending: true, live: true }])
     this.setData({ followups, followQuestion: "", canSend: false, composerLines: 2, busy: true })
     this.measureComposer()
-    this.scrollFollow()
+    let displayed = ""
     const paint = (text, pending) => {
       if (this._left) return
-      if (pending) {
-        this.setData({ [`followups[${index}].content`]: text })
-        return
-      }
-      this.setData({
+      const patch = {
         [`followups[${index}].content`]: text,
-        [`followups[${index}].nodes`]: text ? toNodes(text, { color: "#c1c8c5" }) : [],
         [`followups[${index}].pending`]: pending,
-      })
+      }
+      const normalized = text.trim().replace(/\s*\n\s*/g, "\n\n")
+      if (normalized !== displayed) {
+        patch[`followups[${index}].paragraphs`] = followParagraphs(text)
+        displayed = normalized
+      }
+      this.setData(patch)
     }
     try {
       const task = api.followStream(this.data.sessionId, {
@@ -349,11 +473,10 @@ const definition = definePage({
       this.remember(this.data.followups.map((item) => (
         item.id === id ? { id, question, content: text } : { id: item.id, question: item.question, content: item.content }
       )))
-      this.scrollFollow()
     } catch (error) {
       if (this._left || error.message === "已取消") return
       const current = (this.data.followups || []).find((item) => item.id === id)
-      if (!current || !current.content) {
+      if (error.code === 422 || !current || !current.content) {
         this.setData({
           followups: this.data.followups.filter((item) => item.id !== id),
           followQuestion: question,
@@ -376,6 +499,7 @@ export default definition
 <style scoped>
 .page {
   min-height: 100vh;
+  overflow-anchor: none;
   padding: 8rpx 40rpx 64rpx;
   box-sizing: border-box;
   display: flex;
@@ -427,28 +551,46 @@ export default definition
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 24rpx 16rpx;
+  gap: 20rpx 0;
 }
 
 .slot {
-  width: calc((100% - 32rpx) / 3);
+  width: 33.33%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6rpx;
-}
-
-.slot-line {
-  width: 100%;
-  color: #8b9290;
+  color: #adbfba;
   font-size: 20rpx;
-  line-height: 30rpx;
+  line-height: 28rpx;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
-.slot-no {
-  color: #e9c176;
+/* Keep the larger spreads in two rows, including the optional significator. */
+.count-4 .slot, .count-7 .slot, .count-8 .slot { width: 25%; }
+.count-5 .slot, .count-9 .slot, .count-10 .slot { width: 20%; }
+.count-11 .slot, .count-12 .slot { width: 16.66%; }
+.count-13 .slot { width: 14.28%; }
+
+.thumbnail {
+  width: 84%;
+  max-width: 166rpx;
+  margin-bottom: 8rpx;
 }
+
+.slot-name {
+  font-size: 24rpx;
+  line-height: 34rpx;
+  color: #dfe3e1;
+  font-weight: 600;
+}
+
+.slot-position { max-width: 96%; }
+.slot-side { margin-top: auto; color: #8b9995; }
+.slot-side.reverse { color: #e9c176; }
+
+.count-13 .slot-name { font-size: 22rpx; }
+.count-13 .mono { letter-spacing: 0; }
 
 .disclaimer,
 .dialog-desc,
@@ -465,6 +607,15 @@ export default definition
   gap: 20rpx;
 }
 
+.arrive {
+  animation: reading-arrive 600ms cubic-bezier(0.32, 0.06, 0.18, 1) both;
+}
+
+@keyframes reading-arrive {
+  0%, 6% { opacity: 0; transform: translateY(44rpx); }
+  100% { opacity: 1; transform: none; }
+}
+
 .article {
   background: #1c2120;
 }
@@ -477,20 +628,59 @@ export default definition
   gap: 16rpx;
 }
 
+/* Pending, ready and collapsed all occupy exactly the same line. */
+.overall .summary-head {
+  height: 48rpx;
+  white-space: nowrap;
+}
+
+.overall-state {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  color: #c7d4ce;
+  font-size: 24rpx;
+  line-height: 36rpx;
+}
+
+.waiting-star {
+  animation: overall-pulse 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes overall-pulse {
+  from { opacity: 0.4; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 .card-line {
   display: flex;
   align-items: center;
-  gap: 12rpx;
+  gap: 20rpx;
   width: 100%;
+}
+
+.card-thumb {
+  flex: none;
+  width: 76rpx;
 }
 
 .card-id {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8rpx 12rpx;
+  gap: 12rpx;
   flex: 1;
   min-width: 0;
+  white-space: nowrap;
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.card-divider {
+  flex: none;
+  width: 1px;
+  height: 24rpx;
+  margin: 0 6rpx;
+  background: rgba(233, 193, 118, 0.34);
 }
 
 .fold {
@@ -535,49 +725,42 @@ export default definition
   min-height: 0;
   overflow: hidden;
   opacity: 0;
-  transition: opacity 520ms ease, padding-top 640ms cubic-bezier(0.4, 0, 0.15, 1);
+  transform: translateY(24rpx);
+  transition: opacity 420ms ease, transform 480ms cubic-bezier(0.32, 0.06, 0.18, 1), padding-top 640ms cubic-bezier(0.4, 0, 0.15, 1);
 }
 
 .fold.open .fold-inner {
   opacity: 1;
+  transform: none;
+  transition-delay: 100ms, 100ms, 0ms;
   padding-top: 12rpx;
 }
 
 .card-no {
   flex: none;
-  color: #e9c176;
-  font-size: 22rpx;
-  line-height: 32rpx;
+  color: #c7aa76;
+  font-size: 24rpx;
   letter-spacing: 1rpx;
-  padding: 2rpx 12rpx;
-  border-radius: 8rpx;
-  background: rgba(233, 193, 118, 0.12);
-  border: 1px solid rgba(233, 193, 118, 0.4);
 }
 
 .card-pos {
-  color: #adcdc6;
-  font-size: 28rpx;
-  line-height: 40rpx;
-}
-
-.card-dot {
-  color: rgba(233, 193, 118, 0.55);
-  font-size: 28rpx;
-  line-height: 40rpx;
+  color: #c1cec9;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card-name {
+  flex: none;
   color: #e9c176;
-  font-size: 36rpx;
-  line-height: 48rpx;
+  font-size: 32rpx;
   font-weight: 600;
 }
 
 .card-side {
-  color: #c1c8c5;
-  font-size: 24rpx;
-  line-height: 36rpx;
+  flex: none;
+  color: #a4b5af;
+  font-size: 26rpx;
 }
 
 .rich {
@@ -634,14 +817,21 @@ export default definition
 
 .bubble.theirs {
   align-self: flex-start;
+  width: 86%;
   background: #1c2120;
   border: 1px solid rgba(65, 72, 70, 0.8);
   border-bottom-left-radius: 8rpx;
 }
 
-.who {
-  display: block;
+.reply-head {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  height: 40rpx;
   margin-bottom: 8rpx;
+}
+
+.who {
   color: #e9c176;
   font-size: 22rpx;
   line-height: 32rpx;
@@ -654,19 +844,9 @@ export default definition
   white-space: pre-wrap;
 }
 
-.stream-text {
-  color: #c1c8c5;
-  font-size: 15px;
-  line-height: 1.9;
-  white-space: pre-wrap;
-  text-align: justify;
-}
-
-.caret {
-  color: #e9c176;
-  font-size: 28rpx;
-  line-height: 44rpx;
-  animation: blink 1s steps(1) infinite;
+/* Reserve the footer even during the first measurement of the fixed dock. */
+.composer-space {
+  min-height: 220rpx;
 }
 
 .composer-dock {
@@ -685,8 +865,9 @@ export default definition
   gap: 12rpx;
 }
 
-.composer-dock.raised {
-  padding-bottom: 16rpx;
+.composer-dock.raised,
+.composer-dock.focused {
+  padding-bottom: 8px;
 }
 
 .composer {
@@ -781,19 +962,13 @@ export default definition
   text-align: center;
 }
 
-@keyframes blink {
-  0%,
-  45% { opacity: 1; }
-  50%,
-  100% { opacity: 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
+  .arrive,
+  .waiting-star,
   .fold-mark,
   .fold .card-line,
   .fold-body,
-  .fold-inner,
-  .caret {
+  .fold-inner {
     transition: none !important;
     animation: none !important;
   }

@@ -70,18 +70,7 @@ async function post(path, payload = {}) {
   }
   if (!operation) return request('POST', path, payload)
   const created = request('POST', '/client-jobs', { operation, resource_id, payload })
-  if (operation === 'reading' || operation === 'followup') {
-    return streamJob(created, connectEvents, refreshSession).done
-  }
-  const job = await created
-  const deadline = Date.now() + 230000
-  while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-    const state = await request('GET', `/client-jobs/${job.job_id}`)
-    if (state.status === 'done') return state.result
-    if (state.status === 'error') throw new Error(state.detail || '请求失败，请重试')
-  }
-  throw new Error('等待结果超时，请稍后查看历史记录')
+  return streamJob(created, connectEvents, refreshSession, null, null, operation).done
 }
 
 function connectEvents(path, handlers) {
@@ -119,6 +108,14 @@ function refreshSession() {
   return login()
 }
 
+function readingStream({ drawId, manual, jobId }, onSections) {
+  const created = jobId ? Promise.resolve({ job_id: jobId }) : request('POST', '/client-jobs', {
+    operation: manual ? 'manual_reading' : 'reading',
+    staged: true, payload: manual || { draw_id: drawId },
+  })
+  return streamJob(created, connectEvents, refreshSession, null, onSections)
+}
+
 function followStream(sessionId, payload, onEvent) {
   const created = request('POST', '/client-jobs', {
     operation: 'followup',
@@ -146,7 +143,7 @@ export function media(path) {
   return url
 }
 
-export default { baseUrl, login, fail, media, followStream,
+export default { baseUrl, login, fail, media, readingStream, followStream,
   get: (url, data) => request('GET', url, data),
   post,
 }

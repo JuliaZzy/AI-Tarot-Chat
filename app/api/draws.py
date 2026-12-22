@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -108,12 +109,23 @@ async def pick(
         }
     snapshot = await remember_pick(user_id, data)
     spawn(_persist_online(user_id, snapshot))
-    presented = present_cards(resolve_cards(snapshot["spread_id"], snapshot["cards"], ask_date()))
+    presented = present_cards(resolve_cards(snapshot["spread_id"], snapshot["cards"], date.fromisoformat(snapshot["anchor"])))
     return {"state": "picked", "draw_id": draw_id, "cards": presented}
 
 
 @router.post("/draws/manual")
 async def manual(body: ManualDrawIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    row = await create_manual_draw(body, user, db)
+    resolved = resolve_cards(row.spread_id, row.cards, ask_date(row.created_at))
+    return {
+        "draw_id": str(row.id),
+        "session_id": str(row.session_id),
+        "state": "picked",
+        "cards": present_cards(resolved),
+    }
+
+
+async def create_manual_draw(body: ManualDrawIn, user: User, db: AsyncSession, *, draw_id: uuid.UUID | None = None):
     question = body.question.strip()
     if not question:
         raise HTTPException(400, "请输入问题")
@@ -124,10 +136,9 @@ async def manual(body: ManualDrawIn, user: User = Depends(current_user), db: Asy
     except AppError as exc:
         raise HTTPException(exc.status, exc.message) from exc
     session = await _session_for_draw(db, user, body.session_id)
-    draw_id = uuid.uuid4()
-    row = await save_picked_draw(
+    return await save_picked_draw(
         db,
-        draw_id=draw_id,
+        draw_id=draw_id or uuid.uuid4(),
         user_id=user.id,
         session_id=session.id,
         spread_id=body.spread_id,
@@ -136,10 +147,3 @@ async def manual(body: ManualDrawIn, user: User = Depends(current_user), db: Asy
         cards=cards,
         intent=body.intent,
     )
-    resolved = resolve_cards(body.spread_id, row.cards, ask_date(row.created_at))
-    return {
-        "draw_id": str(row.id),
-        "session_id": str(session.id),
-        "state": "picked",
-        "cards": present_cards(resolved),
-    }

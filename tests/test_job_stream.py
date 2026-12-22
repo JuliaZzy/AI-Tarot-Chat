@@ -33,7 +33,7 @@ async def test_job_sse_replays_final_state_once_and_enforces_ownership(client, r
         async def astream(self, messages, config=None):
             self.calls += 1
             if rewrite and self.calls == 1:
-                yield AIMessage(content='## 不需要的标题')
+                yield AIMessage(content='这里出现了示例牌')
                 return
             yield AIMessage(content='你可以和你们的朋友')
             yield AIMessage(content='聊一聊。')
@@ -58,6 +58,29 @@ async def test_job_sse_replays_final_state_once_and_enforces_ownership(client, r
     assert (await client.get(path + '/events', headers={'Authorization': 'Bearer ' + other})).status_code == 404
     assert (await client.get(path + '/events', headers={'Authorization': ''})).status_code == 401
     assert (await client.get(f'/client-jobs/{uuid.uuid4()}/events')).status_code == 404
+
+
+async def test_recommendation_clarification_and_resume_over_sse(client, runtime):
+    async def submit(body):
+        response = await client.post('/client-jobs', json=body)
+        assert response.status_code == 202
+        path = '/client-jobs/' + response.json()['job_id'] + '/events'
+        final = states(await asyncio.wait_for(client.get(path), 3))[-1]
+        assert final['status'] == 'done'
+        assert states(await client.get(path)) == [final]
+        return final['result']
+
+    runtime.llm.clarify = True
+    first = await submit({'operation': 'recommend', 'payload': {'question': '帮我看看'}})
+    assert first['status'] == 'need_clarification'
+    assert runtime.llm.calls == 1
+    runtime.llm.clarify = False
+    result = await submit({
+        'operation': 'resume', 'resource_id': first['rec_id'], 'payload': {'answer': '我和他的关系'},
+    })
+    assert result['status'] == 'ok' and result['rec_id'] == first['rec_id']
+    assert result['recommendations'] and result['focus'] == '帮我看看；我和他的关系'
+    assert runtime.llm.calls == 2
 
 
 async def test_stream_subscribe_race_live_updates_and_cleanup():
@@ -90,3 +113,124 @@ async def test_stream_terminates_on_error(client):
     events = states(await asyncio.wait_for(client.get(path), 3))
     assert events[-1]['status'] == 'error'
     assert events[-1]['code'] == 404
+
+
+async def test_follow_job_publishes_closed_paragraphs_and_validated_tail(client, runtime, monkeypatch):
+    class ParagraphModel:
+        async def astream(self, messages, config=None):
+            for chunk in ("你可以先", "试试。\r\n\r", "\n接着写", "下来。\n最后", "再看看。"):
+                yield AIMessage(content=chunk)
+
+    monkeypatch.setattr(readings, '_schedule', Mock())
+    runtime.llm = ParagraphModel()
+    published = []
+    publish = runtime.store.publish_json
+
+    async def record(key, state, ttl):
+        if state.get('status') == 'pending':
+            published.append(state['partial'])
+        await publish(key, state, ttl)
+
+    monkeypatch.setattr(runtime.store, 'publish_json', record)
+    session = (await client.post('/sessions')).json()['id']
+    created = await client.post('/client-jobs', json={
+        'operation': 'followup', 'resource_id': session, 'payload': {'question': '接下来呢？'},
+    })
+    path = '/client-jobs/' + created.json()['job_id'] + '/events'
+    final = states(await asyncio.wait_for(client.get(path), 3))[-1]
+    assert published == [
+        '你可以先试试。\r\n', '你可以先试试。\r\n\r\n接着写下来。\n',
+        '你可以先试试。\n\n接着写下来。\n最后再看看。\n',
+    ]
+    assert final['status'] == 'done'
+    assert final['result']['content'] == '你可以先试试。\n\n接着写下来。\n最后再看看。'
+
+
+async def test_follow_tail_precedes_commit_but_done_requires_save(client, runtime, monkeypatch):
+    from app.memory import repository
+
+    saving, release, preview = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    save, publish = repository.add_turn, runtime.store.publish_json
+    answer = '第一段。\n第二段。\n末段没有换行。'
+
+    class Model:
+        async def astream(self, messages, config=None):
+            yield AIMessage(content=answer)
+
+    async def slow_save(*args, **kwargs):
+        saving.set()
+        await release.wait()
+        return await save(*args, **kwargs)
+
+    async def record(key, state, ttl):
+        await publish(key, state, ttl)
+        if state.get('partial') == answer + '\n':
+            preview.set()
+
+    runtime.llm = Model()
+    monkeypatch.setattr(readings, '_schedule', Mock())
+    monkeypatch.setattr(repository, 'add_turn', slow_save)
+    monkeypatch.setattr(runtime.store, 'publish_json', record)
+    session = (await client.post('/sessions')).json()['id']
+    job = await client.post('/client-jobs', json={
+        'operation': 'followup', 'resource_id': session, 'payload': {'question': '怎么做？'},
+    })
+    path = '/client-jobs/' + job.json()['job_id']
+    async with asyncio.timeout(3):
+        try:
+            await saving.wait()
+            await preview.wait()
+            state = (await client.get(path)).json()
+            assert state['status'] == 'pending' and state['partial'] == answer + '\n'
+        finally:
+            release.set()
+        final = states(await client.get(path + '/events'))[-1]
+    assert final['status'] == 'done'
+    assert final['result']['reading_id'] and final['result']['content'] == answer
+
+
+@pytest.mark.parametrize('failure', ['stalled', 'timeout'])
+async def test_slow_preview_and_transient_finish_failure_do_not_lose_answer(client, runtime, monkeypatch, failure):
+    from redis.exceptions import TimeoutError as RedisTimeoutError
+
+    entered = asyncio.Event()
+    publish, finish = runtime.store.publish_json, runtime.store.finish_job
+    attempts = 0
+
+    class Model:
+        calls = 0
+
+        async def astream(self, messages, config=None):
+            self.calls += 1
+            yield AIMessage(content='第一段。\n')
+            await entered.wait()
+            yield AIMessage(content='第二段。\n第三段。')
+
+    async def unreliable_preview(key, state, ttl):
+        if state.get('status') == 'pending':
+            entered.set()
+            if failure == 'stalled':
+                await asyncio.Event().wait()
+            raise RedisTimeoutError()
+        await publish(key, state, ttl)
+
+    async def retry_finish(*args):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RedisTimeoutError()
+        await finish(*args)
+
+    runtime.llm = Model()
+    monkeypatch.setattr(readings, '_schedule', Mock())
+    monkeypatch.setattr(runtime.store, 'publish_json', unreliable_preview)
+    monkeypatch.setattr(runtime.store, 'finish_job', retry_finish)
+    session = (await client.post('/sessions')).json()['id']
+    job = await client.post('/client-jobs', json={
+        'operation': 'followup', 'resource_id': session, 'payload': {'question': '下一步呢？'},
+    })
+    path = '/client-jobs/' + job.json()['job_id']
+    final = states(await asyncio.wait_for(client.get(path + '/events'), 3))[-1]
+    assert final['status'] == 'done' and final['result']['content'] == '第一段。\n第二段。\n第三段。'
+    assert (await client.get(path)).json() == final
+    assert attempts == 2 and runtime.llm.calls == 1

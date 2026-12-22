@@ -7,7 +7,7 @@ const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMo
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
-await page.route(/\/(?:api\/)?(?:auth|spreads|draws|readings|client-jobs|sessions|decks|cards|music|history|memory)(?:[/?]|$)/, async (route) => {
+await page.route((url) => /^\/(?:api\/)?(?:auth|spreads|draws|readings|client-jobs|sessions|decks|cards|music|history|memory)(?:\/|$)/.test(url.pathname), async (route) => {
   const url = new URL(route.request().url())
   const response = await route.fetch({ url: (process.env.UI_TEST_API || 'http://127.0.0.1:18003') + url.pathname.replace(/^\/api/, '') + url.search })
   await route.fulfill({ response })
@@ -17,6 +17,12 @@ try {
   await page.locator('.ask-seal').waitFor()
   await page.locator('.ask-seal').tap()
   await page.locator('textarea').fill('我想了解这段关系接下来会如何发展')
+  const toggle = page.locator('.editor-toggle')
+  assert.equal((await toggle.innerText()).trim(), '')
+  await toggle.tap()
+  await page.locator('.mask.expanded').waitFor()
+  await toggle.tap()
+  assert.equal(await page.locator('textarea').inputValue(), '我想了解这段关系接下来会如何发展')
   await page.locator('.dialog-actions .btn-primary').tap()
   await page.waitForURL('**/pages/spread/spread', { timeout: 20000 })
   await page.locator('.spread-card').first().waitFor()
@@ -31,6 +37,7 @@ try {
   await page.getByText('我念好了', { exact: true }).tap()
   await page.waitForURL('**/pages/draw/draw', { timeout: 30000 })
   await page.locator('.deck-pane').first().locator('.slot-face').first().waitFor()
+  await page.locator('.scatter:not(.dealing)').waitFor()
   const slots = page.locator('.deck-pane').first().locator('.slot-face')
   const count = await slots.count()
   for (let index = 0; index < count; index++) {
@@ -41,7 +48,35 @@ try {
   await page.locator('.interpret-pill.show').tap()
   await page.waitForURL('**/pages/reading/reading', { timeout: 20000 })
   await page.locator('.page').waitFor()
+  const summary = page.locator('.articles .overall')
+  await summary.locator('.waiting-star').waitFor()
+  const summaryHeight = await summary.evaluate((el) => el.getBoundingClientRect().height)
+  const notes = page.locator('.articles .article.fold')
+  const firstNote = notes.first()
+  await firstNote.waitFor()
+  assert.equal(await page.locator('.article.fold.open').count(), 0)
+  const checkEntrance = async (locator) => {
+    const rises = await locator.evaluate((element) => {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return true
+      return element.getAnimations().some(({ effect }) => {
+        const frames = effect.getKeyframes()
+        return Number(frames[0].opacity) === 0 && Number(frames.at(-1).opacity) === 1 &&
+          new DOMMatrix(frames[0].transform).m42 > 0 && new DOMMatrix(frames.at(-1).transform).m42 === 0
+      })
+    })
+    assert.ok(rises, 'The reading should fade in from below')
+  }
+  await checkEntrance(firstNote)
+  await firstNote.locator('.card-line').tap()
+  const noteTop = await firstNote.evaluate((el) => el.getBoundingClientRect().top)
   await page.locator('.composer-dock').waitFor()
+  assert.equal(await notes.count(), count)
+  assert.equal(await page.locator('.article.fold.open').count(), 1)
+  assert.ok(await firstNote.evaluate((el) => el.classList.contains('open')))
+  await checkEntrance(summary)
+  assert.match(await summary.innerText(), /已完成/)
+  assert.equal(await summary.evaluate((el) => el.getBoundingClientRect().height), summaryHeight)
+  assert.equal(await firstNote.evaluate((el) => el.getBoundingClientRect().top), noteTop)
   assert.equal(await page.getByText('开启新占卜', { exact: true }).count(), 0)
   await page.locator('.composer-input textarea').fill('   ')
   await page.locator('.composer .send[disabled]').waitFor()
@@ -58,8 +93,9 @@ try {
     window.visualViewport.dispatchEvent(new Event('resize'))
   })
   await page.waitForFunction(() => {
-    const dock = document.querySelector('.composer-dock').getBoundingClientRect()
-    return dock.bottom <= window.innerHeight - 299
+    const box = document.querySelector('.composer').getBoundingClientRect()
+    const keyboardTop = window.visualViewport.offsetTop + window.visualViewport.height
+    return Math.abs(keyboardTop - box.bottom - 8) <= 1
   })
   await page.screenshot({ path: 'artifacts/mobile-reading-keyboard.png' })
   await page.evaluate(() => {
@@ -68,27 +104,33 @@ try {
     window.visualViewport.dispatchEvent(new Event('resize'))
   })
   await page.screenshot({ path: 'artifacts/mobile-reading.png', fullPage: true })
+  const readingPosition = await page.evaluate(() => window.scrollY)
   await page.locator('.composer .send').tap()
   await page.waitForFunction(() => document.querySelector('.composer-input textarea').value === '')
   await page.locator('.bubble.mine').getByText('我现在可以先做什么？', { exact: true }).waitFor()
-  await page.locator('.bubble.theirs .rich').waitFor()
-  await page.locator('.caret').waitFor({ state: 'hidden' })
+  await page.locator('.bubble.theirs .rich').first().waitFor()
+  await page.locator('.reply-wait').waitFor({ state: 'hidden' })
+  assert.equal(await page.evaluate(() => window.scrollY), readingPosition)
+  await page.evaluate(() => window.scrollTo(0, 80))
   await page.locator('.composer-input textarea').fill('能具体说说第一步吗？')
+  const followPosition = await page.evaluate(() => window.scrollY)
+  assert.ok(followPosition > 0)
   await page.locator('.composer .send').tap()
   await page.waitForFunction(() => document.querySelector('.composer-input textarea').value === '')
-  await page.locator('.turn').nth(1).locator('.bubble.theirs .rich').waitFor()
-  await page.locator('.caret').waitFor({ state: 'hidden' })
+  await page.locator('.turn').nth(1).locator('.bubble.theirs .rich').first().waitFor()
+  await page.locator('.reply-wait').waitFor({ state: 'hidden' })
   assert.equal(await page.locator('.turn').count(), 2)
-  await page.waitForFunction(() => {
-    const bubbles = document.querySelectorAll('.bubble.theirs')
-    return bubbles[bubbles.length - 1].getBoundingClientRect().bottom <= document.querySelector('.composer-dock').getBoundingClientRect().top
-  })
+  assert.equal(await page.evaluate(() => window.scrollY), followPosition)
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await page.screenshot({ path: 'artifacts/mobile-followup-chat.png' })
   await page.locator('.bar .icon:not(.ghost)').first().tap()
   await page.locator('.dock [data-key="archive"]').tap()
   await page.locator('.record').first().waitFor()
   await page.locator('.record').first().tap()
   await page.getByText('我现在可以先做什么？', { exact: true }).waitFor()
+  assert.ok(await summary.evaluate((el) => el.classList.contains('open')))
+  assert.equal(await page.locator('.article.fold.open').count(), 0)
+  await checkEntrance(firstNote)
   await page.locator('.bar .icon:not(.ghost)').first().tap()
   await page.locator('.dock [data-key="self"]').tap()
   await page.getByText('牌面', { exact: true }).waitFor()

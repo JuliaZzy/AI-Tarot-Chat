@@ -1,7 +1,7 @@
 <!-- Generated from miniprogram/components/table-stage/table-stage; edit the source and run npm run sync. -->
 <template>
 <view class="table">
-  <image class="table-img" src="/static/table.jpg" mode="widthFix" />
+  <image class="table-img" src="/static/table.jpg" mode="scaleToFill" />
   <view class="felt">
     <slot></slot>
   </view>
@@ -25,6 +25,8 @@ export default definition
 .table {
   position: relative;
   width: 100%;
+  /* Reserve table.jpg's 1451 × 1084 frame before percentage-based card motion starts. */
+  padding-top: 74.7071%;
   background: radial-gradient(ellipse 76% 62% at 50% 56%, rgba(46, 30, 18, 0.72), rgba(15, 20, 19, 0) 74%);
 }
 
@@ -42,10 +44,13 @@ export default definition
 }
 
 .table-img {
-  position: relative;
+  position: absolute;
+  left: 0;
+  top: 0;
   z-index: 1;
   display: block;
   width: 100%;
+  height: 100%;
   -webkit-mask-image: radial-gradient(ellipse 90% 84% at 50% 48%, #000 58%, rgba(0, 0, 0, 0.45) 78%, transparent 100%);
   mask-image: radial-gradient(ellipse 90% 84% at 50% 48%, #000 58%, rgba(0, 0, 0, 0.45) 78%, transparent 100%);
   filter: contrast(1.04) saturate(1.08) brightness(1.02);

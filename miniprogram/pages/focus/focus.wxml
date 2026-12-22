@@ -1,7 +1,7 @@
 <view class="page">
   <nav-bar title="默念" show-back="{{true}}" />
   <view class="flow {{motion}}" wx:if="{{!crisis}}">
-    <view class="mantra">
+    <view class="mantra {{focus.length > 25 ? 'original' : ''}}">
       <view class="ask place">
         <block wx:if="{{focus}}">
           <text class="mark">请在心里默念3遍你的问题</text>

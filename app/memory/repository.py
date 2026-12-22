@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChatSession, Draw, EpisodicMemory, Message, Reading, User, UserFact, utcnow
+from app.domain.errors import PromptError
 
 log = structlog.get_logger()
 CATEGORIES = {"basic", "topic", "event", "preference"}
@@ -82,21 +83,21 @@ async def ensure_draw_session(db: AsyncSession, session_id: uuid.UUID, user_id: 
     if row is not None and row.user_id == user_id:
         row.last_active_at = utcnow()
         await db.commit()
-        await db.refresh(row)
         return row
     if row is None:
         row = ChatSession(id=session_id, user_id=user_id)
         db.add(row)
         try:
             await db.commit()
-            await db.refresh(row)
             return row
         except IntegrityError:
             await db.rollback()
             existing = await db.get(ChatSession, session_id)
             if existing is not None and existing.user_id == user_id:
                 return existing
-    return await get_or_create_active_session(db, user_id)
+            if existing is None:
+                raise
+    raise PromptError("会话不存在", 404)
 
 
 async def get_or_create_active_session(db: AsyncSession, user_id: uuid.UUID) -> ChatSession:
@@ -172,9 +173,8 @@ async def save_picked_draw(
     significator: dict | None = None,
     created_at: datetime | None = None,
 ) -> Draw:
-    existing = await db.get(Draw, draw_id)
-    if existing is not None:
-        return existing
+    # Manual draws have fresh UUIDs. Online writes already checked the id,
+    # and the primary key resolves races between the two writers below.
     row = Draw(
         id=draw_id,
         user_id=user_id,
@@ -196,7 +196,6 @@ async def save_picked_draw(
         if existing is not None:
             return existing
         raise
-    await db.refresh(row)
     return row
 
 
@@ -385,7 +384,8 @@ async def add_turn(
         if skip_memory:
             session.skip_memory = True
     await db.commit()
-    await db.refresh(reading)
+    # IDs are assigned at flush and expire_on_commit=False. A failed refresh
+    # after a successful commit would cause the entire turn to be retried.
     return reading
 
 

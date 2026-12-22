@@ -1,5 +1,5 @@
 <view class="table">
-  <image class="table-img" src="/static/table.jpg" mode="widthFix" />
+  <image class="table-img" src="/static/table.jpg" mode="scaleToFill" />
   <view class="felt">
     <slot></slot>
   </view>

@@ -1,21 +1,33 @@
-<view wx:if="{{cover}}" class="wait cover" catchtouchmove="noop">
+<view wx:if="{{wave}}" class="wait {{compact ? 'compact' : 'reading-wait'}}">
+  <view wx:if="{{!compact}}" class="constellation" aria-hidden="true">
+    <view class="ray"></view>
+    <text class="satellite">✦</text>
+    <text class="north-star">✦</text>
+    <text class="satellite">✦</text>
+    <view class="ray reverse"></view>
+  </view>
+  <view class="label line {{phase}}" aria-label="{{shown}}">
+    <text wx:for="{{letters}}" wx:key="id" class="letter" style="animation-delay: {{item.delay}}ms">{{item.char}}</text>
+  </view>
+</view>
+<view wx:elif="{{cover}}" class="wait cover" catchtouchmove="noop">
   <view class="mark">
     <view class="halo"></view>
     <view class="card"><card-back /></view>
   </view>
-  <text wx:if="{{cycle ? shown : label}}" class="label line {{cycle ? phase : ''}}">{{cycle ? shown + dots : label}}</text>
+  <text wx:if="{{label}}" class="label">{{label}}</text>
 </view>
 <view wx:elif="{{compact}}" class="wait compact">
   <view class="mark">
     <view class="halo"></view>
     <text class="spark">✦</text>
   </view>
-  <text wx:if="{{cycle ? shown : label}}" class="label line {{cycle ? phase : ''}}">{{cycle ? shown + dots : label}}</text>
+  <text wx:if="{{label}}" class="label">{{label}}</text>
 </view>
 <view wx:else class="wait">
   <view class="mark">
     <view class="halo"></view>
     <view class="card"><card-back /></view>
   </view>
-  <text wx:if="{{cycle ? shown : label}}" class="label line {{cycle ? phase : ''}}">{{cycle ? shown + dots : label}}</text>
+  <text wx:if="{{label}}" class="label">{{label}}</text>
 </view>

@@ -51,7 +51,7 @@ function readingCards(cards, significator) {
     name: card.name,
     orientation: card.orientation,
     side: side(card.orientation),
-    image: deck.face(card.card_id),
+    card_id: card.card_id,
     hint: card.hint || "",
   }))
   if (!significator) return mapped
@@ -62,7 +62,7 @@ function readingCards(cards, significator) {
       name: significator.name,
       orientation: significator.orientation,
       side: side(significator.orientation),
-      image: deck.face(significator.card_id),
+      card_id: significator.card_id,
       hint: "切牌后取出的第 1 张，作为这次的主题",
     },
     ...mapped.map((card, index) => ({ ...card, index: String(index + 2).padStart(2, "0") })),
@@ -103,11 +103,43 @@ function readingView(detail) {
     spreadName: detail.spread_name,
     sessionId: detail.session_id,
     drawId: detail.id,
+    jobId: detail.reading ? "" : detail.job_id || "",
     readingId: detail.reading && detail.reading.id,
     content: (detail.reading && detail.reading.content) || "",
     followups: detail.followups || [],
     cards: readingCards(detail.cards, detail.significator),
   }
+}
+
+function cachedReading(key, list) {
+  const saved = readJson(key)
+  if (!saved || !list || saved.revision !== list.revision) return null
+  const view = saved.view
+  if (!view || !view.content || !Array.isArray(view.cards)) return null
+  if (view.cards.every((card) => card.card_id)) return view
+
+  // Older views stored only the deck-specific URL. Recover IDs even when offline.
+  const cards = []
+  for (const { image, ...card } of view.cards) {
+    if (!card.card_id) {
+      const path = String(image || "").split(/[?#]/)[0]
+      const match = path.match(/\/decks\/[^/]+\/cards\/([a-z0-9_]+)$/)
+      if (!match) return null
+      card.card_id = match[1]
+    }
+    cards.push(card)
+  }
+  const migrated = { ...view, cards }
+  remember(key, { ...saved, view: migrated })
+  return migrated
+}
+
+function openReading(view) {
+  getApp().globalData.readingView = {
+    ...view,
+    cards: view.cards.map((card) => ({ ...card, image: deck.face(card.card_id) })),
+  }
+  navigation.open({ url: "/pages/reading/reading" })
 }
 
 const pageData = {
@@ -165,19 +197,14 @@ const definition = definePage({
   async open(e) {
     const id = e.currentTarget.dataset.id
     const list = readJson(ownerKey("list"))
-    const saved = readJson(ownerKey(`detail:${id}`))
-    if (saved && saved.view && list && saved.revision === list.revision) {
-      getApp().globalData.readingView = saved.view
-      navigation.open({ url: "/pages/reading/reading" })
-      return
-    }
+    const saved = cachedReading(ownerKey(`detail:${id}`), list)
+    if (saved) return openReading(saved)
     this.setData({ waitLabel: "打开记录" })
     try {
       const detail = await api.get(`/history/draws/${id}`)
       const view = readingView(detail)
-      if (list && list.revision) remember(ownerKey(`detail:${id}`), { revision: list.revision, view })
-      getApp().globalData.readingView = view
-      navigation.open({ url: "/pages/reading/reading" })
+      if (view.content && list && list.revision) remember(ownerKey(`detail:${id}`), { revision: list.revision, view })
+      openReading(view)
     } catch (error) {
       api.fail(error.message)
     } finally {

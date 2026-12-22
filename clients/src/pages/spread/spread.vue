@@ -66,8 +66,24 @@ const definition = definePage({
       uni.reLaunch({ url: "/pages/home/home" })
       return
     }
+    const opened = Date.now()
+    const show = (spreads, cached) => {
+      const timing = ritual.recommendTiming
+      const shown = this.showSpreads(spreads, ritual.recommendations || [], () => {
+        if (!timing) return
+        const ready = Date.now()
+        console.info("[tarot:recommend-ready]", {
+          rec_id: timing.recId, cached,
+          navigation_ms: opened - timing.received,
+          page_ms: ready - opened,
+          elapsed_ms: ready - timing.started,
+        })
+      })
+      if (shown) delete ritual.recommendTiming
+      return shown
+    }
     const cached = cache.peek("spreads")
-    const shown = cached && this.showSpreads(cached, ritual.recommendations || [])
+    const shown = cached && show(cached, true)
     if (!shown) this.setData({ loadError: "", ready: false })
     try {
       const result = await cache.revalidate("spreads", {
@@ -78,13 +94,13 @@ const definition = definePage({
         },
       })
       if (!shown || result.fresh) {
-        if (!this.showSpreads(result.body, ritual.recommendations || [])) throw new Error("没有可展示的牌阵")
+        if (!show(result.body, false)) throw new Error("没有可展示的牌阵")
       }
     } catch (error) {
       if (!shown) this.setData({ loadError: error.message || "牌阵加载失败", ready: false })
     }
   },
-  showSpreads(spreads, recommendations) {
+  showSpreads(spreads, recommendations, onReady) {
     const byId = {}
     ;(spreads || []).forEach((item) => {
       byId[item.id] = item
@@ -109,7 +125,7 @@ const definition = definePage({
       })
       .filter(Boolean)
     if (!cards.length) return false
-    this.setData({ cards, ready: true, motion: "page-enter", loadError: "" })
+    this.setData({ cards, ready: true, motion: "page-enter", loadError: "" }, onReady)
     return true
   },
   pick(e) {

@@ -9,9 +9,10 @@ from typing import Literal
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, ValidationError
+from redis.exceptions import ConnectionError as RedisConnectionError, TimeoutError as RedisTimeoutError
 from sse_starlette.sse import EventSourceResponse
 
-from app.api import readings, spreads
+from app.api import draws, readings, spreads
 from app.core.config import get_settings
 from app.core.deps import current_user, jwt_user_id
 from app.core.runtime import get_runtime
@@ -20,7 +21,7 @@ from app.db.models import User
 from app.domain.errors import AppError
 from app.llm.guard import strip_care_marker
 from app.llm.text import address_reader
-from app.schemas.api import ReadingCompatIn, ReadingIn, RecommendIn, ResumeIn
+from app.schemas.api import ManualDrawIn, ReadingCompatIn, ReadingIn, RecommendIn, ResumeIn
 
 log = structlog.get_logger()
 router = APIRouter(prefix='/client-jobs', tags=['client-jobs'])
@@ -38,51 +39,65 @@ def _preview(text: str) -> str:
     return address_reader(text)
 
 
-async def _stream_follow(user, session_id, payload: ReadingIn, db, update):
+async def _stream_follow(user, session_id, payload: ReadingIn, update):
     partial = ""
     resets = 0
-    reading_id = None
-    last = 0.0
+    published = ""
 
-    async def publish(force=False):
-        nonlocal last
-        now = time.monotonic()
-        if not force and now - last < 0.12:
-            return
-        last = now
-        await update(_preview(partial), resets)
-
-    async for event in readings.follow_events(user, session_id, payload.question, payload.draw_id, db):
-        name = event["event"]
-        data = json.loads(event["data"] or "{}")
-        if name == "token":
-            partial += data.get("t") or ""
-            await publish()
-        elif name == "reset":
-            partial = ""
+    def receive(event):
+        nonlocal partial, published, resets
+        name = event["type"]
+        if name == "reset":
             resets += 1
-            await publish(True)
-        elif name == "replace":
-            partial = data.get("t") or ""
-            await publish(True)
-        elif name == "meta" and data.get("reading_id"):
-            reading_id = data["reading_id"]
-        elif name == "error":
-            raise HTTPException(503, data.get("message") or "解读失败，可重试")
-    return {"content": partial, "session_id": str(session_id), "reading_id": reading_id}
+            update(published, resets)
+            return
+        if resets:  # Keep a rewrite private until the saved result replaces the draft.
+            return
+        if name == "token":
+            chunk = event["t"]
+            partial += chunk
+            if "\n" not in chunk:
+                return
+            closed = _preview(partial[:partial.rfind("\n") + 1])
+        elif name == "validated":
+            # A newline closes the final paragraph for existing clients too.
+            closed = event["t"].rstrip() + "\n"
+        else:
+            return
+        if closed.rstrip() != published.rstrip():
+            published = closed
+            update(closed, resets)
+
+    return await readings.run_follow_job(user, session_id, payload.question, payload.draw_id, receive)
+
+
+async def _finish_job(store, owner, job_id, result):
+    # Replaying this atomic SET + conditional unlock is safe even when Redis
+    # committed the first attempt but the acknowledgement was lost.
+    for attempt in range(3):
+        try:
+            await store.finish_job(owner, job_id, result)
+            return
+        except (RedisConnectionError, RedisTimeoutError) as exc:
+            log.warning("job_finish_failed", job_id=job_id, attempt=attempt + 1, error=type(exc).__name__)
+            if attempt == 2:
+                raise
+            await asyncio.sleep(0.2 * (attempt + 1))
 
 
 class JobIn(BaseModel):
-    operation: Literal['recommend', 'resume', 'reading', 'followup']
+    operation: Literal['recommend', 'resume', 'reading', 'manual_reading', 'followup']
     payload: dict
     resource_id: uuid.UUID | None = None
     request_id: str | None = Field(default=None, min_length=8, max_length=80)
+    staged: bool = False
 
 
 @router.post('', status_code=202)
 async def start_job(body: JobIn, user_id: uuid.UUID = Depends(jwt_user_id)):
     started = time.monotonic()
-    models = {'recommend': RecommendIn, 'resume': ResumeIn, 'reading': ReadingCompatIn, 'followup': ReadingIn}
+    models = {'recommend': RecommendIn, 'resume': ResumeIn, 'reading': ReadingCompatIn,
+              'manual_reading': ManualDrawIn, 'followup': ReadingIn}
     if body.operation in ('resume', 'followup') and body.resource_id is None:
         raise HTTPException(422, '缺少会话或推荐标识')
     try:
@@ -93,9 +108,21 @@ async def start_job(body: JobIn, user_id: uuid.UUID = Depends(jwt_user_id)):
     # A transport retry keeps its request_id. Only the first acceptance
     # schedules inference. The background worker verifies the user in SQL.
     job_id = uuid.uuid5(user_id, body.request_id) if body.request_id else uuid.uuid4()
-    lock = f'client-job-active:{user_id}'
     key = f'client-job:{user_id}:{job_id}'
-    status = await runtime.store.reserve_job(str(user_id), str(job_id), get_settings().rate_limit_per_minute)
+    # Keep the draw in the existing snapshot from acceptance through the last
+    # preview. Only initial readings can be resumed via a draw's history.
+    initial = {'status': 'pending'}
+    manual_id = uuid.uuid4() if body.operation == 'manual_reading' else None
+    if manual_id:
+        initial['draw_id'] = str(manual_id)
+    elif body.operation == 'reading':
+        try:
+            initial['draw_id'] = str(uuid.UUID(payload.draw_id))
+        except ValueError:
+            pass  # run_saved returns the existing 404 job event for invalid ids.
+    reserving = time.monotonic()
+    status = await runtime.store.reserve_job(str(user_id), str(job_id), get_settings().rate_limit_per_minute,
+                                             initial=initial)
     if status == 'existing':
         return {'job_id': str(job_id)}
     if status == 'limited':
@@ -103,37 +130,84 @@ async def start_job(body: JobIn, user_id: uuid.UUID = Depends(jwt_user_id)):
     if status == 'busy':
         raise HTTPException(409, '上一条请求仍在处理中，请稍候')
     log.info('job_accepted', job_id=str(job_id), operation=body.operation,
+             reserve_ms=round((time.monotonic() - reserving) * 1000),
              elapsed_ms=round((time.monotonic() - started) * 1000))
 
     async def run():
-        structlog.contextvars.bind_contextvars(job_id=str(job_id))
+        structlog.contextvars.bind_contextvars(job_id=str(job_id), operation=body.operation)
         revision = 0
         reset = 0
+        sections = []
 
-        async def update(partial, resets):
-            nonlocal revision, reset
+        async def publish_section(index, text):
+            if index != len(sections):
+                return
+            sections.append(text)
+            # Cumulative so a late subscriber gets every finished block.
+            await runtime.store.publish_json(key, {
+                **initial, 'sections': list(sections), 'revision': len(sections),
+            }, 600)
+
+        # Only one preview write in flight. Later paragraphs are cumulative,
+        # so a slow tunnel needs just the newest snapshot when it catches up.
+        latest = None
+        writer = None
+
+        async def publish_previews(snapshot):
+            nonlocal latest
+            while snapshot is not None:
+                sent = time.monotonic()
+                try:
+                    await runtime.store.publish_json(key, snapshot, 600)
+                except (RedisConnectionError, RedisTimeoutError) as exc:
+                    log.warning('follow_preview_failed', revision=snapshot['revision'], error=type(exc).__name__)
+                else:
+                    log.info('follow_preview_sent', revision=snapshot['revision'],
+                             redis_ms=round((time.monotonic() - sent) * 1000))
+                snapshot, latest = latest, None
+
+        def update(partial, resets):
+            nonlocal revision, reset, latest, writer
             reset = resets
             revision += 1
-            await runtime.store.publish_json(key, {
-                'status': 'pending', 'partial': partial, 'reset': reset, 'revision': revision,
-            }, 600)
+            snapshot = {'status': 'pending', 'partial': partial, 'reset': reset, 'revision': revision}
+            log.info('follow_preview_ready', revision=revision, reset=reset, chars=len(partial),
+                     elapsed_ms=round((time.monotonic() - started) * 1000))
+            if writer is None or writer.done():
+                writer = spawn(publish_previews(snapshot))
+            else:
+                latest = snapshot
 
         result = {'status': 'error', 'code': 503, 'detail': '请求未完成，请重试'}
         try:
             async with asyncio.timeout(210), runtime.session_factory() as db:
+                checking = time.monotonic()
                 async with runtime.session_factory() as lookup:
                     owner = await lookup.get(User, user_id)
-                log.info('job_user_checked', job_id=str(job_id), elapsed_ms=round((time.monotonic() - started) * 1000))
+                log.info('job_user_checked', job_id=str(job_id), lookup_ms=round((time.monotonic() - checking) * 1000),
+                         elapsed_ms=round((time.monotonic() - started) * 1000))
                 if owner is None:
                     raise HTTPException(401, '登录已失效')
-                if body.operation == 'recommend':
-                    value = await spreads.recommend(payload, owner)
-                elif body.operation == 'resume':
-                    value = await spreads.resume(str(body.resource_id), payload, owner)
+                if body.operation in ('recommend', 'resume'):
+                    recommending = time.monotonic()
+                    if body.operation == 'recommend':
+                        value = await spreads.recommend(payload, owner)
+                    else:
+                        value = await spreads.resume(str(body.resource_id), payload, owner)
+                    log.info('recommend_finished', status=value['status'], rec_id=value['rec_id'],
+                             elapsed_ms=round((time.monotonic() - recommending) * 1000))
                 elif body.operation == 'reading':
-                    value = await readings.read_saved(payload, owner, db)
+                    value = await readings.run_saved(payload, owner, db,
+                                                     on_section=publish_section if body.staged else None)
+                elif body.operation == 'manual_reading':
+                    # One worker owns both steps, independent of the SSE subscriber.
+                    draw = await draws.create_manual_draw(payload, owner, db, draw_id=manual_id)
+                    await db.close()
+                    value = await readings.run_picked(owner, draw.session_id, draw.question, draw.id,
+                                                      on_section=publish_section if body.staged else None)
+                    value.update(draw_id=str(draw.id), session_id=str(draw.session_id))
                 else:
-                    value = await _stream_follow(owner, body.resource_id, payload, db, update)
+                    value = await _stream_follow(owner, body.resource_id, payload, update)
                 result = {'status': 'done', 'result': value}
         except HTTPException as error:
             result = {'status': 'error', 'code': error.status_code, 'detail': error.detail}
@@ -145,14 +219,16 @@ async def start_job(body: JobIn, user_id: uuid.UUID = Depends(jwt_user_id)):
         except Exception as exc:
             log.warning('job_failed', job_id=str(job_id), operation=body.operation, error=type(exc).__name__)
         finally:
+            if writer is not None and not writer.done():
+                writer.cancel()
+                await asyncio.gather(writer, return_exceptions=True)
             if body.operation == 'followup' and (reset or result['status'] == 'done'):
                 result['reset'] = reset
+            finishing = time.monotonic()
+            await _finish_job(runtime.store, str(user_id), str(job_id), result)
             log.info('job_finished', job_id=str(job_id), status=result['status'],
+                     finish_ms=round((time.monotonic() - finishing) * 1000),
                      elapsed_ms=round((time.monotonic() - started) * 1000))
-            try:
-                await runtime.store.publish_json(key, result, 600)
-            finally:
-                await runtime.store.delete(lock)
 
     spawn(run())
     return {'job_id': str(job_id)}
@@ -190,9 +266,12 @@ async def job_events(job_id: uuid.UUID, user_id: uuid.UUID = Depends(jwt_user_id
     # open for the life of the connection.
     key = f'client-job:{user_id}:{job_id}'
     store = get_runtime().store
+    started = time.monotonic()
     initial = await store.get_json(key)
     if initial is None:
         raise HTTPException(404, '请求不存在或已过期')
+    log.info('job_sse_snapshot', job_id=str(job_id), status=initial['status'],
+             redis_ms=round((time.monotonic() - started) * 1000))
     return EventSourceResponse(_events(store, key, initial), ping=8)
 
 

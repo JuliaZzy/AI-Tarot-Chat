@@ -69,3 +69,16 @@ async def test_temporary_redis_startup_failure_is_retryable(monkeypatch):
         await connect_store('redis://localhost:16379/0')
     assert _startup_retryable(error.value)
     cache.aclose.assert_awaited_once()
+
+
+async def test_redis_auth_failure_does_not_retry_as_a_network_error(monkeypatch):
+    import redis.asyncio as redis
+    from app.main import _startup_retryable
+
+    cache = SimpleNamespace(ping=AsyncMock(side_effect=redis.AuthenticationError('private')), aclose=AsyncMock())
+    monkeypatch.setattr(redis, 'from_url', Mock(return_value=cache))
+    with pytest.raises(RuntimeError) as error:
+        await connect_store('redis://localhost:16379/0')
+    assert not _startup_retryable(error.value)
+    assert 'private' not in str(error.value)
+    cache.aclose.assert_awaited_once()

@@ -49,29 +49,27 @@
   </view>
   <tab-bar current="ask" />
 
-  <view v-if="modal || modalClosing" :class="&quot;mask &quot; + (modalClosing ? 'closing' : '') + &quot; &quot; + (editorExpanded ? 'expanded' : '') + &quot; &quot; + (compactEditor ? 'compact-editor' : '')" :style="&quot;padding-top: &quot; + (editorTop ? editorTop + 'px' : 'env(safe-area-inset-top)') + &quot;; padding-bottom: &quot; + (keyboardInset) + &quot;px;&quot;" @tap="closeModal">
+  <view v-if="modal || modalClosing" :class="&quot;mask &quot; + (modalClosing ? 'closing' : '') + &quot; &quot; + (editorExpanded ? 'expanded' : '')" @tap="closeModal">
+    <view class="dialog-viewport" :style="&quot;height: &quot; + (editorBottom ? editorBottom + 'px' : '100%') + &quot;; padding-top: &quot; + (editorTop ? editorTop + 'px' : 'env(safe-area-inset-top)') + &quot;;&quot;">
     <view class="dialog" @tap.stop="noop">
-      <view class="dialog-head" v-if="step === 'crisis' || (!editorExpanded &amp;&amp; !compactEditor)">
+      <view class="dialog-head" v-if="step === 'crisis' || !editorExpanded">
         <view class="dialog-copy">
           <text class="kicker mono">{{step === 'clarify' ? 'STEP 02 · 补充说明' : 'STEP 01 · 问卜启示'}}</text>
           <text class="dialog-title serif">{{step === 'clarify' ? '再告诉我一点' : step === 'crisis' ? '先停在这里' : '输入你想了解的内容'}}</text>
           <text v-if="step === 'crisis'" class="dialog-desc">{{crisisMessage}}</text>
         </view>
-        <view class="close" hover-class="pressed" @tap="closeModal">×</view>
       </view>
 
       <template v-if="step !== 'crisis'">
         <view class="field-bar">
-          <text class="field-label">{{step === 'clarify' ? '你的补充' : '你的困惑或问题'}}</text>
+          <text class="field-label serif">{{step === 'clarify' ? '你的补充' : askTitle}}</text>
           <button class="editor-toggle" hover-class="pressed" :aria-label="(editorExpanded ? '收起全屏编辑' : '展开全屏编辑')" @tap="toggleEditor">
-            <view class="editor-icon"></view>
-            <text>{{editorExpanded ? '收起' : '展开'}}</text>
+            <view class="editor-icon" aria-hidden="true"></view>
           </button>
-          <view v-if="compactEditor &amp;&amp; !editorExpanded" class="close" hover-class="pressed" @tap="closeModal">×</view>
         </view>
         <view v-if="step === 'clarify'" class="dialog-desc clarification">{{clarifyQuestion}}</view>
         <view class="editor-box">
-          <textarea class="area" maxlength="1000" :fixed="(true)" :adjust-position="(false)" :hold-keyboard="(true)" :show-confirm-bar="(false)" :focus="(editorFocused)" :value="(step === 'clarify' ? clarifyAnswer : question)" :aria-label="(step === 'clarify' ? '你的补充' : '你的困惑或问题')" :placeholder="(step === 'clarify' ? '用一两句话说说你更想了解的部分……' : '描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境')" placeholder-class="ask-ph" @input="onPromptInput" @focus="onEditorFocus" @blur="onEditorBlur" @keyboardheightchange="onEditorKeyboard" />
+          <textarea class="area" maxlength="1000" :fixed="(true)" :adjust-position="(false)" :hold-keyboard="(true)" :show-confirm-bar="(false)" :focus="(editorFocused)" :value="(step === 'clarify' ? clarifyAnswer : question)" :aria-label="(step === 'clarify' ? '你的补充' : askTitle)" :placeholder="(step === 'clarify' ? '用一两句话说说你更想了解的部分……' : '描述越具体，AI 推荐的牌阵与后续牌面解析越贴合你的当下处境')" placeholder-class="ask-ph" @input="onPromptInput" @focus="onEditorFocus" @blur="onEditorBlur" @keyboardheightchange="onEditorKeyboard" />
         </view>
       </template>
 
@@ -82,6 +80,7 @@
           <text>{{step === 'clarify' ? '继续推荐' : 'AI 推荐牌阵'}}</text>
         </button>
       </view>
+    </view>
     </view>
   </view>
   <view :class="&quot;sheet-mask &quot; + (catalogClosing ? 'closing' : '')" v-if="catalog || catalogClosing">
@@ -158,6 +157,23 @@ const CATALOG_IDS = [
   "celtic_cross",
 ]
 
+const ASK_TITLES = [
+  "此刻想问什么",
+  "说说你的心事",
+  "最近在烦什么",
+  "想聊点什么",
+  "写下你的疑问",
+  "心中所问",
+]
+
+function randomAskTitle() {
+  const beijingHour = new Date(Date.now() + 8 * 60 * 60 * 1000).getUTCHours()
+  const titles = beijingHour >= 20 || beijingHour <= 5
+    ? ["今晚想问什么", ...ASK_TITLES]
+    : ASK_TITLES
+  return titles[Math.floor(Math.random() * titles.length)]
+}
+
 // const CATEGORIES = [
 //   { id: "relationship", label: "爱情" },
 //   { id: "career", label: "事业" },
@@ -215,13 +231,13 @@ function groupSpreads(spreads) {
 
 const pageData = {
   question: "",
+  askTitle: "此刻想问什么",
   hasPrompt: false,
   modal: false,
   editorExpanded: false,
   editorFocused: false,
   editorTop: 0,
-  keyboardInset: 0,
-  compactEditor: false,
+  editorBottom: 0,
   step: "ask",
   recId: "",
   clarifyQuestion: "",
@@ -251,10 +267,12 @@ const definition = definePage({
       this._viewportChanged = () => this.updateEditorBounds()
       this._viewport.addEventListener("resize", this._viewportChanged)
       this._viewport.addEventListener("scroll", this._viewportChanged)
+    } else {
+      this._restWindow = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync()
     }
   },
-  onResize() {
-    this.updateEditorBounds()
+  onResize(e) {
+    this.updateEditorBounds(undefined, e && e.size)
   },
   onUnload() {
     clearTimeout(this._modalTimer)
@@ -264,24 +282,30 @@ const definition = definePage({
       this._viewport.removeEventListener("scroll", this._viewportChanged)
     }
   },
-  updateEditorBounds(height = this.data.keyboardInset) {
-    if (!this.data.modal || this.data.modalClosing) return
+  updateEditorBounds(height = this._keyboardHeight || 0, size) {
     const viewport = this._viewport
-    let editorTop, keyboardInset, compactEditor
+    let editorTop, editorBottom
     if (viewport) {
-      // The WebView may already resize the layout or pan it to the caret.
+      // Follow the visual viewport even when the WebView also resizes or pans.
       editorTop = Math.max(0, Math.round(viewport.offsetTop))
-      keyboardInset = Math.max(0, Math.round(window.innerHeight - viewport.height - editorTop))
-      compactEditor = viewport.height < Math.min(window.innerWidth, 480)
+      editorBottom = Math.min(window.innerHeight, Math.round(viewport.height + editorTop))
     } else {
       const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync()
+      const current = size || info
       const menu = uni.getMenuButtonBoundingClientRect && uni.getMenuButtonBoundingClientRect()
       editorTop = (menu && menu.bottom) || info.statusBarHeight || 0
-      keyboardInset = Math.max(0, Number(height) || 0)
-      compactEditor = info.windowHeight - editorTop - keyboardInset < info.windowWidth
+      if (!this._restWindow || !this.data.modal || current.windowWidth !== this._restWindow.windowWidth ||
+          current.windowHeight > this._restWindow.windowHeight) {
+        this._restWindow = current
+      }
+      this._keyboardHeight = Math.max(0, Number(height) || 0)
+      // Some hosts already shorten the window when the native keyboard opens.
+      editorBottom = Math.min(current.windowHeight, this._restWindow.windowHeight - this._keyboardHeight)
     }
-    if (editorTop !== this.data.editorTop || keyboardInset !== this.data.keyboardInset || compactEditor !== this.data.compactEditor) {
-      this.setData({ editorTop, keyboardInset, compactEditor })
+    if (!this.data.modal || this.data.modalClosing) return
+    editorBottom = Math.max(editorTop, editorBottom)
+    if (editorTop !== this.data.editorTop || editorBottom !== this.data.editorBottom) {
+      this.setData({ editorTop, editorBottom })
     }
   },
   onEditorFocus(e) {
@@ -318,6 +342,7 @@ const definition = definePage({
       modal: true,
       modalClosing: false,
       step: "ask",
+      askTitle: randomAskTitle(),
       hasPrompt: !!String(this.data.question || "").trim(),
     })
     this.updateEditorBounds(0)
@@ -507,6 +532,7 @@ const definition = definePage({
     this.dismissKeyboard()
     const asking = this.data.step === "clarify"
     const text = String(asking ? this.data.clarifyAnswer : this.data.question).trim()
+    const started = Date.now()
     this.setData({ busy: true })
     try {
       const data = asking
@@ -533,6 +559,7 @@ const definition = definePage({
         question,
         intent: data.intent || null,
         recommendations,
+        recommendTiming: { started, received: Date.now(), recId: data.rec_id },
         focus: (data.focus || "").trim() || question,
         spreadId: "",
         spreadName: "",
@@ -841,11 +868,16 @@ export default definition
   left: 0;
   z-index: 41;
   background: rgba(10, 15, 14, 0.82);
+}
+
+.dialog-viewport {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40rpx;
+  padding: 0 40rpx;
   box-sizing: border-box;
+  transition: height 420ms cubic-bezier(0.4, 0, 0.2, 1), padding-top 420ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .dialog {
@@ -904,22 +936,29 @@ export default definition
   flex-shrink: 0;
   align-items: center;
   gap: 16rpx;
+  color: #f3dcaf;
 }
 
 .field-label {
   flex: 1;
-  font-weight: 600;
+  font-size: 34rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+  letter-spacing: 2rpx;
+  white-space: nowrap;
 }
 
 .editor-toggle {
   display: flex;
+  flex: 0 0 80rpx;
   align-items: center;
-  gap: 12rpx;
-  height: 76rpx;
+  justify-content: center;
+  width: 80rpx;
+  min-width: 0;
+  height: 80rpx;
   margin: 0;
-  padding: 0 8rpx;
+  padding: 0;
   color: #adcdc6;
-  font-size: 26rpx;
 }
 
 .editor-icon {
@@ -968,7 +1007,7 @@ export default definition
 .editor-box {
   width: 100%;
   height: 200rpx;
-  min-height: 88rpx;
+  min-height: 100rpx;
   flex: 1 1 auto;
   box-sizing: border-box;
   background: #0a0f0e;
@@ -986,28 +1025,13 @@ export default definition
   line-height: 44rpx;
 }
 
-.compact-editor .dialog {
-  max-height: calc(100% - 16rpx);
-  padding: 8rpx 24rpx 16rpx;
-}
-
-.compact-editor .dialog-actions {
-  margin-top: 4rpx;
-  padding-top: 0;
-  border: 0;
-}
-
-.compact-editor .clarification {
-  max-height: 88rpx;
-}
-
-.compact-editor .editor-box {
-  padding: 12rpx 20rpx;
-}
-
 .mask.expanded {
-  padding: 0;
   background: #1c2120;
+}
+
+.expanded .dialog-viewport {
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .expanded .dialog {
@@ -1066,11 +1090,6 @@ export default definition
 
 .dialog-actions .idle {
   opacity: 0.45;
-}
-
-.compact-editor .dialog-actions .btn-secondary,
-.compact-editor .dialog-actions .btn-primary {
-  height: 76rpx;
 }
 
 .sheet-mask {
@@ -1262,6 +1281,7 @@ export default definition
 
 @media (prefers-reduced-motion: reduce) {
   .ask-seal,
+  .dialog-viewport,
   .sheet,
   .sheet-dim,
   .sheet-mask.closing .sheet,

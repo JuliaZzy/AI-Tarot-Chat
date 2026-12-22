@@ -20,7 +20,7 @@ function pageWith(post, { manualMotion = false } = {}) {
       return id
     },
     clearTimeout: (id) => timers.delete(id),
-    wx: {},
+    wx: { redirectTo() {} },
   })
   page.setData = (patch, done) => { Object.assign(page.data, patch); done?.() }
   const step = () => {
@@ -28,8 +28,21 @@ function pageWith(post, { manualMotion = false } = {}) {
     timers.delete(id)
     done()
   }
-  return { page, errors, step }
+  return { page, errors, step, app }
 }
+
+test('a late online draw cannot switch a manual session back to online', async () => {
+  let finish
+  const { page, app } = pageWith(() => new Promise((resolve) => { finish = resolve }))
+  page.bootstrap()
+  page.enterOffline()
+  finish({ draw_id: 'unused', session_id: 'reserved', state: 'shuffled' })
+  await page._prepare
+  const ritual = app.globalData.ritual
+  assert.equal(ritual.mode, 'offline')
+  assert.equal(ritual.drawId, undefined)
+  assert.equal(ritual.drawSessionId, undefined)
+})
 
 test('first shuffle uses the prepared deck; later shuffles make a new request', async () => {
   const calls = []

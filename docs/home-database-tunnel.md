@@ -82,7 +82,7 @@ docker exec tarot-tunnel-check python /srv/deploy/check_databases.py
 - 在云托管的环境变量/密钥设置中，按 `.env.cloud-tunnel.local` 逐项填写。这是唯一的云端配置副本，不要上传到仓库。
 - 同时填写 `LLM_API_KEY`、`WECHAT_APP_ID`、`WECHAT_APP_SECRET`、随机 `JWT_SECRET` 和 `DECK_KEY`，其余 Qwen 配置参考 `.env.example`。
 - 端口设为 8000，`PORT=8000`，健康检查路径 `/healthz`；启动宽限建议先给 300 秒。测试期固定最多一个副本，按可用套餐设置最小副本数。
-- 存活检查如可配置 HTTP 路径，使用 `/livez`；就绪检查使用 `/healthz`。`Dockerfile.wechat` 默认开启 `STARTUP_BACKGROUND=true`。容器先监听 8000，再登录 Tailscale；数据库还没通时业务接口立刻返回 503「服务正在初始化」，并在 `STARTUP_TIMEOUT_SECONDS`（默认 300 秒）内重试连接。小程序收到 503 或云调用超时 `102002` 时显示「正在唤醒」并自动重试，不再把第一次超时直接当成失败。仅 TCP 探测通过不能代替 `/healthz` 的就绪确认。
+- 存活检查使用 `/livez`，就绪检查使用 `/healthz`。`Dockerfile.wechat` 默认开启 `STARTUP_BACKGROUND=true`。容器先监听 8000，再登录 Tailscale。初始化期间业务接口返回 503「服务正在初始化」，后端在 `STARTUP_TIMEOUT_SECONDS`（默认 300 秒）内重试暂时性连接错误。微信端遇到初始化中、缓存连接暂不可用这两类 503，或云调用超时 `102002` 时，会在 90 秒窗口内静默重试。调试器的 `[tarot:retry]` 会记录接口、原因和重试次数。
 - 开启服务的公网出访，使 Tailscale 和 Qwen 能连外网；不需要为了此方案购买 NAT 网关或固定出口 IP。公网出访与小程序请求入口是两回事。
 - 容器不需要特权模式、TUN 设备或额外入站数据库端口，只公开应用 HTTP 端口。云端转发仅监听 loopback。
 - 部署后先看 `PostgreSQL: OK` / `Redis: OK` 和健康检查，再验证小程序登录、抽牌、解读。
@@ -97,6 +97,9 @@ docker exec tarot-tunnel-check python /srv/deploy/check_databases.py
 - 只有 PG 失败：检查数据库密码和数据库名；只有 Redis 失败：检查 Redis 是否健康。
 - Redis 在连接握手或读取响应时超时：应用原先固定的 2 秒等待对公网隧道可能不足。新代码默认连接/读写各等待 10 秒，并在使用空闲连接前定期检查；不自动重放可能已执行的 INCR 或 SET NX。旧镜像可以先把云端 `REDIS_URL` 改成 `redis://127.0.0.1:16379/0?socket_connect_timeout=10&socket_timeout=10&health_check_interval=30&socket_keepalive=true` 并重新部署验证。URL 参数优先于客户端默认值；原来有用户名、密码或其他参数时应保留。
 - 新版 `/healthz` 会实际执行数据库 `SELECT 1` 与缓存 `PING`。依赖暂不可用返回 503 和 `dependencies` 状态；`/livez` 只用于进程存活检查。已经显示过 `backend_ready` 不保证之后网络永远正常。仅有 `CancelledError` 不能区分请求取消和内部读超时，需结合同一次请求最外层异常与时间判断。
+- 如果 `/livez` 正常而数据库探测很慢，查看 `database_probe` 的取连接、查询、归还连接耗时，以及 `dependency_unavailable` 的 `stage`。取连接耗时包括等待连接池和建立新连接。若每次简单查询都慢，分别检查主机本地 PostgreSQL、Tailscale 直连或中继状态以及云端转发，避免把网络等待归为模型排队。
+- 解读请求可以按 `job_id` 查日志。`job_user_checked` 记录从提交到用户校验通过的总耗时，`reading_context_ready` 记录加载上下文耗时，单项读取超过 1 秒时有 `context_read_slow`。`llm_start.queue_ms` 是本进程等待模型名额的时间，`reading_first_token.model_ms` 是取得名额后等到首段文本的时间，`reading_saved` 记录保存耗时。模型服务商内部是否排队需要结合服务商日志判断。
+- 追问停在中途时，按同一 `job_id` 查看 `follow_preview_ready.elapsed_ms`（提交到段落就绪）、`follow_preview_sent.redis_ms`（单次推送耗时）、`reading_saved.elapsed_ms`（保存耗时）和 `job_finished.finish_ms`（写入完成状态，含重试）。相邻预览按 `revision` 区分，推送较慢时会合并。出现 `reading_retry` 表示触发了整篇重写。出现 `job_finish_failed` 表示 Redis 完成状态写入失败，后台最多重试两次，不重复调用模型或写数据库。
 - 密钥失效：只替换对应端的 key，不把本机高权限 key 填到云端。
 - 查看日志时不要运行会打印完整环境配置的 `docker compose config` 或公开上传 `docker inspect` 输出。
 - 本方案解决数据库连接；推荐图的进程内 checkpoint、响应后的后台摘要以及小程序云调用/请求超时仍属于独立的云托管适配工作。

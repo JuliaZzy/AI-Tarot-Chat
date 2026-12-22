@@ -104,11 +104,12 @@ function callCloud(method, path, data, token, options) {
   })
 }
 
-function callLan(method, path, data, token, options) {
+function callHttp(method, path, data, token, options) {
   const extra = options || {}
+  const httpBaseUrl = cloud ? config.streamBaseUrl : baseUrl
   return new Promise((resolve, reject) => {
     wx.request({
-      url: baseUrl + (method === "GET" ? queryPath(path, data) : path),
+      url: httpBaseUrl + (method === "GET" ? queryPath(path, data) : path),
       method,
       data: method === "GET" ? undefined : data,
       timeout: extra.timeout || 30000,
@@ -119,7 +120,7 @@ function callLan(method, path, data, token, options) {
       },
       success: resolve,
       fail() {
-        reject(new Error("无法连接服务器。请先启动后端，并在开发者工具中关闭域名校验。"))
+        reject(new Error(cloud ? "无法连接云托管服务，请重试。" : "无法连接服务器。请先启动后端，并在开发者工具中关闭域名校验。"))
       },
     })
   })
@@ -129,6 +130,10 @@ const WAKE_WINDOW_MS = 90000
 
 function wakeResponse(res) {
   if (!res || res.statusCode !== 503) return false
+  if (res.data instanceof ArrayBuffer) {
+    const header = res.header || {}
+    return Boolean(header["Retry-After"] || header["retry-after"])
+  }
   const detail = messageOf(bodyOf(res))
   return detail === "服务正在初始化，请稍后重试" || detail === "缓存连接暂时不可用，请稍后再试"
 }
@@ -146,7 +151,7 @@ function wakePause(res) {
 
 async function transport(method, path, data, token, options) {
   const started = Date.now()
-  const call = cloud ? callCloud : callLan
+  const call = cloud && !(options && options.direct) ? callCloud : callHttp
   let attempt = 0
   while (true) {
     let delay, reason
@@ -237,29 +242,13 @@ function jobOf(url) {
   return null
 }
 
-function poll(jobId) {
-  const deadline = Date.now() + 230000
-  function tick() {
-    if (Date.now() >= deadline) return Promise.reject(new Error("等待结果超时，请稍后查看历史记录"))
-    return wait(1000).then(() => request("GET", `/client-jobs/${jobId}`)).then((state) => {
-      if (state.status === "done") return state.result
-      if (state.status === "error") throw new Error(typeof state.detail === "string" ? state.detail : "请求失败，请重试")
-      return tick()
-    })
-  }
-  return tick()
-}
-
 function post(url, data) {
   const job = jobOf(url)
   if (!job) return request("POST", url, data || {})
   const body = { operation: job.operation, payload: data || {} }
   if (job.resource_id) body.resource_id = job.resource_id
   const created = request("POST", "/client-jobs", body)
-  if (job.operation === "reading" || job.operation === "followup") {
-    return streamJob(created, connectEvents, refreshSession).done
-  }
-  return created.then((state) => poll(state.job_id))
+  return streamJob(created, connectEvents, refreshSession, null, null, job.operation).done
 }
 
 function connectEvents(path, handlers) {
@@ -275,6 +264,14 @@ function refreshSession() {
   wx.removeStorageSync("access_token")
   loginTask = null
   return login()
+}
+
+function readingStream({ drawId, manual, jobId }, onSections) {
+  const created = jobId ? Promise.resolve({ job_id: jobId }) : request("POST", "/client-jobs", {
+    operation: manual ? "manual_reading" : "reading",
+    staged: true, payload: manual || { draw_id: drawId },
+  })
+  return streamJob(created, connectEvents, refreshSession, null, onSections)
 }
 
 function followStream(sessionId, payload, onEvent) {
@@ -304,8 +301,8 @@ function media(path) {
   return baseUrl + full
 }
 
-function binary(path) {
-  return transport("GET", path, undefined, "", { responseType: "arraybuffer", timeout: 60000 }).then((res) => {
+function binary(path, { direct = false } = {}) {
+  return transport("GET", path, undefined, "", { direct, responseType: "arraybuffer", timeout: 60000 }).then((res) => {
     const header = res.header || {}
     const contentType = header["Content-Type"] || header["content-type"] || ""
     if (res.statusCode >= 200 && res.statusCode < 300 && res.data) return { data: res.data, contentType }
@@ -319,6 +316,7 @@ module.exports = {
   login,
   get: (url, data) => request("GET", url, data),
   post,
+  readingStream,
   followStream,
   fail,
   media,

@@ -27,11 +27,12 @@ HELP_LINES = (
     "也请联系身边信得过的亲友，请他们陪在身边。"
 )
 CRISIS_TEMPLATE = _prompt("crisis.md").replace("{{help}}", HELP_LINES)
+FOCUS_PROMPT = _prompt("focus.md")
 INTENT_PROMPT = _prompt("intent.md")
 CHOOSE_PROMPT = _prompt("choose.md")
 SUMMARY_PROMPT = _prompt("summary.md")
 CONSOLIDATE_PROMPT = _prompt("consolidate.md")
-PROMPT_VERSION = "reading_v4"
+PROMPT_VERSION = "reading_v5"
 
 
 def system_for(card_count: int | None, card_style: str = "full") -> str:

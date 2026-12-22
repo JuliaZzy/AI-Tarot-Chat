@@ -3,7 +3,7 @@
 <view class="page">
   <nav-bar title="默念" :show-back="(true)" />
   <view :class="&quot;flow &quot; + (motion)" v-if="!crisis">
-    <view class="mantra">
+    <view :class="&quot;mantra &quot; + (focus.length > 25 ? 'original' : '')">
       <view class="ask place">
         <template v-if="focus">
           <text class="mark">请在心里默念3遍你的问题</text>
@@ -87,6 +87,11 @@ function pickLine(lines) {
   return lines[Math.floor(Math.random() * lines.length)]
 }
 
+function validFocus(question, focus) {
+  if (!focus || Array.from(focus).length > 25) return false
+  return focus === question || !question.startsWith(focus)
+}
+
 const definition = definePage({
   data: {
     motion: "",
@@ -109,21 +114,26 @@ const definition = definePage({
       return
     }
     const question = ritual.question.trim()
-    const focus = (ritual.focus || question).trim()
-    const needsSummary = question.length > 25 && focus === question
+    const intentFocus = ((ritual.intent || {}).short_question || "").trim()
+    const cached = (ritual.focus || "").trim()
+    const focus = [intentFocus, cached].find((text) => validFocus(question, text))
+    // 只有自选牌阵的长问题可能需要单独生成静心短句。
+    const recommended = ritual.intent || (ritual.recommendations || []).length
+    const needsSummary = !recommended && !focus && Array.from(question).length > 25
     this.setData({
       intro: pickLine(INTRO_LINES),
       outro: pickLine(OUTRO_LINES),
-      focus: needsSummary ? "" : focus,
+      focus: needsSummary ? "" : (focus || question),
       settling: needsSummary,
       motion: "page-enter",
     })
     if (needsSummary) {
       this.startDots()
-      this.settle(question)
+      return this.settle(question)
     }
   },
   onUnload() {
+    this._left = true
     this.stopDots()
   },
   startDots() {
@@ -142,6 +152,7 @@ const definition = definePage({
   async settle(question) {
     try {
       const data = await api.post("/spreads/focus", { question })
+      if (this._left) return
       if (data.status === "crisis") {
         this.stopDots()
         this.setData({
@@ -151,12 +162,14 @@ const definition = definePage({
         })
         return
       }
-      const focus = (data.focus || "").trim() || question
+      const summary = (data.focus || "").trim()
+      const focus = validFocus(question, summary) ? summary : question
       const ritual = getApp().globalData.ritual || {}
       getApp().globalData.ritual = { ...ritual, focus }
       this.stopDots()
       this.setData({ focus, settling: false })
     } catch (error) {
+      if (this._left) return
       this.stopDots()
       this.setData({ focus: question, settling: false })
     }
@@ -237,6 +250,22 @@ export default definition
 
 .ask.hold {
   visibility: hidden;
+}
+
+.original .ask.place {
+  position: static;
+  transform: none;
+  width: 100%;
+}
+
+.original .ask.hold {
+  display: none;
+}
+
+.original .mantra-text {
+  font-size: 32rpx;
+  line-height: 52rpx;
+  word-break: break-all;
 }
 
 .aside {

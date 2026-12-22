@@ -62,6 +62,22 @@
   visibility: hidden;
 }
 
+.original .ask.place {
+  position: static;
+  transform: none;
+  width: 100%;
+}
+
+.original .ask.hold {
+  display: none;
+}
+
+.original .mantra-text {
+  font-size: 32rpx;
+  line-height: 52rpx;
+  word-break: break-all;
+}
+
 .aside {
   width: 100%;
   display: flex;

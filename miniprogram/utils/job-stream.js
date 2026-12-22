@@ -1,62 +1,68 @@
-// The server sends complete, versioned snapshots. Only the display clock
-// controls how much of the current answer is visible.
-function typewriter(onEvent) {
-  let target = ""
-  let shown = ""
+// Only a newline closes a paragraph in a preview. The validated final result
+// also closes the last paragraph, even if no previews reached the client.
+function paragraphDisplay(onEvent) {
+  let paragraphs = []
+  let visible = 0
+  let revision = 0
+  let revising = false
+  let nextAt = 0
   let timer = null
   let finish = null
-  let revising = false
-  let revision = 0
-
-  function tick() {
-    timer = null
-    if (shown === target) return
-    // Advance one Unicode code point without splitting surrogate pairs.
-    const next = target.codePointAt(shown.length)
-    shown += String.fromCodePoint(next)
-    onEvent({ type: "text", text: shown })
-    if (shown === target) {
-      if (finish) finish()
-      return
-    }
-    const left = target.length - shown.length
-    const delay = left > 60 ? 16 : left > 20 ? 25 : finish ? 30 : left > 6 ? 40 : 65
-    timer = setTimeout(tick, delay)
-  }
 
   function stop() {
     clearTimeout(timer)
     timer = null
   }
 
+  function drain() {
+    if (timer !== null) return
+    if (visible === paragraphs.length) {
+      if (finish) finish()
+      return
+    }
+    const delay = nextAt - Date.now()
+    if (delay > 0) {
+      timer = setTimeout(() => { timer = null; drain() }, delay)
+      return
+    }
+    visible += 1
+    onEvent({ type: "text", text: paragraphs.slice(0, visible).join("\n\n") })
+    nextAt = Date.now() + 420
+    drain()
+  }
+
+  function split(text) {
+    return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  }
+
+  function matchesVisible(next) {
+    return paragraphs.slice(0, visible).every((p, i) => p === next[i])
+  }
+
   function update(state) {
-    if (state.revision && state.revision <= revision) return
+    if (revising || (state.revision && state.revision <= revision)) return
     revision = state.revision || revision
-    if (revising) return
-    const text = state.partial
-    if (state.reset > 0 || (text && !text.startsWith(shown))) {
-      // A real rewrite invalidates queued characters. Keep the bubble intact
-      // until the server has a final answer to swap in, without replaying it.
+    const text = state.partial || ""
+    const closed = split(text.slice(0, text.lastIndexOf("\n") + 1))
+    if (state.reset > 0 || !matchesVisible(closed)) {
       revising = true
       stop()
       return
     }
-    if (!text || text === target) return
-    target = text
-    if (timer === null) timer = setTimeout(tick, shown ? 40 : 150)
+    if (closed.length <= paragraphs.length) return
+    paragraphs = closed
+    drain()
   }
 
   function complete(text, resolve) {
     stop()
-    if (!text.startsWith(shown)) {
-      // The final result is rendered atomically by the page.
-      resolve()
-      return
-    }
-    target = text
+    const approved = split(text)
+    // A rewritten answer replaces visible text in place on the page. Never
+    // clear the bubble or animate an already visible paragraph a second time.
+    if (!matchesVisible(approved)) return resolve()
+    paragraphs = approved
     finish = resolve
-    if (target === shown) resolve()
-    else timer = setTimeout(tick, 16)
+    drain()
   }
 
   return { update, complete, stop }
@@ -111,10 +117,15 @@ function chunkedRequest(request, url, header, handlers) {
   return () => { if (task && task.abort) task.abort() }
 }
 
-function streamJob(created, connect, refresh, onEvent) {
-  const writer = onEvent ? typewriter(onEvent) : null
+function streamJob(created, connect, refresh, onEvent, onSections, operation) {
+  const display = onEvent ? paragraphDisplay(onEvent) : null
+  const recommending = operation === "recommend" || operation === "resume"
+  const started = Date.now()
   let cancel
   const done = new Promise((resolve, reject) => {
+    let jobId
+    let acceptedAt
+    let firstStateAt
     let stopped = false
     let attempt = 0
     let retries = 0
@@ -122,12 +133,27 @@ function streamJob(created, connect, refresh, onEvent) {
     let abort
     let timeout
     let retryTimer
+    let idleTimer
+    let sectionRevision = 0
+
+    function logTiming(status) {
+      if (!recommending) return
+      const now = Date.now()
+      console.info("[tarot:recommend]", {
+        operation, job_id: jobId, status,
+        submit_ms: (acceptedAt == null ? now : acceptedAt) - started,
+        first_state_ms: firstStateAt == null ? null : firstStateAt - acceptedAt,
+        sse_ms: acceptedAt == null ? null : now - acceptedAt,
+        elapsed_ms: now - started,
+      })
+    }
 
     function disconnect() {
       attempt += 1
       if (abort) abort()
       abort = null
       clearTimeout(retryTimer)
+      clearTimeout(idleTimer)
     }
 
     function fail(error) {
@@ -135,61 +161,89 @@ function streamJob(created, connect, refresh, onEvent) {
       stopped = true
       disconnect()
       clearTimeout(timeout)
-      if (writer) writer.stop()
+      if (display) display.stop()
+      logTiming("error")
       reject(error)
     }
     cancel = () => fail(new Error("已取消"))
 
-    function open(jobId) {
+    function open() {
       if (stopped) return
       const current = ++attempt
+      // The server pings every 8s. Recover a silent connection even if the
+      // platform never signals close. Keep the original job and deadline.
+      function watchConnection() {
+        if (!display) return
+        clearTimeout(idleTimer)
+        idleTimer = setTimeout(() => {
+          if (current !== attempt) return
+          disconnect()
+          open()
+        }, 20000)
+      }
       const parse = stateParser((state) => {
         if (current !== attempt) return
+        if (firstStateAt == null) firstStateAt = Date.now()
         if (state.status === "error") {
-          fail(new Error(state.detail || "请求失败，请重试"))
+          const error = new Error(state.detail || "请求失败，请重试")
+          error.code = state.code
+          fail(error)
         } else if (state.status === "done") {
           disconnect()
           clearTimeout(timeout)
           const finish = () => {
             stopped = true
+            logTiming((state.result && state.result.status) || "done")
             resolve(state.result)
           }
-          if (!writer) finish()
-          else if (state.result && state.result.content) writer.complete(state.result.content, finish)
+          if (!display) finish()
+          else if (state.result && state.result.content) display.complete(state.result.content, finish)
           else fail(new Error("没有收到完整解读，请稍后查看历史记录"))
-        } else if (writer) writer.update(state)
+        } else if (onSections && Array.isArray(state.sections) && state.revision > sectionRevision) {
+          sectionRevision = state.revision
+          onSections(state.sections)
+        } else if (display) display.update(state)
       })
       const handlers = {
         chunk(data) {
           if (current !== attempt) return
-          try { parse(data) } catch (error) { fail(new Error("解读数据格式异常，请稍后查看历史记录")) }
+          watchConnection()
+          try { parse(data) } catch (error) {
+            fail(new Error(recommending ? "推荐数据格式异常，请重试" : "解读数据格式异常，请稍后查看历史记录"))
+          }
         },
         close(status) {
           if (current !== attempt) return
           disconnect()
           if (status === 401 && !refreshed) {
             refreshed = true
-            refresh().then(() => open(jobId), fail)
+            refresh().then(open, fail)
           } else if ((!status || status === 200 || status >= 500) && retries < 3) {
             // Reattach only after a disconnect. Never resubmit the LLM job.
-            retryTimer = setTimeout(() => open(jobId), 500 * 2 ** retries++)
+            retryTimer = setTimeout(open, 500 * 2 ** retries++)
+          } else if (recommending) {
+            fail(new Error(status === 403 ? "无法连接推荐服务，请检查合法域名配置" : "推荐连接已中断，请重试"))
           } else {
             fail(new Error(status === 403 ? "无法连接解读服务，请检查合法域名配置" : "连接已中断，请稍后查看历史记录"))
           }
         },
       }
       try {
+        watchConnection()
         const stop = connect("/client-jobs/" + jobId + "/events", handlers)
         if (current === attempt) abort = stop
         else if (stop) stop()
       } catch (error) { fail(error) }
     }
 
-    created.then(({ job_id }) => {
+    created.then((job) => {
       if (stopped) return
-      if (!job_id) return fail(new Error("没有收到解读任务编号"))
-      timeout = setTimeout(() => fail(new Error("等待结果超时，请稍后查看历史记录")), 230000)
-      open(job_id)
+      jobId = job.job_id
+      acceptedAt = Date.now()
+      if (!jobId) return fail(new Error("没有收到任务编号"))
+      const message = recommending ? "等待推荐超时，请重试" : "等待结果超时，请稍后查看历史记录"
+      timeout = setTimeout(() => fail(new Error(message)), 230000)
+      open()
     }, fail)
   })
   return { done, cancel: () => cancel() }
