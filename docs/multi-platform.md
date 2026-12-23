@@ -76,7 +76,7 @@ APK 输出位置：`clients/android/app/build/outputs/apk/debug/app-debug.apk`�
 
 - 微信保持原有登录。抖音通过 `tt.login` / `/auth/douyin` 换取服务端 JWT，不向客户端返回平台 session key。
 - Web 和 APK 使用 `/auth/guest` 获取独立访客身份，并以服务端生成的随机凭证恢复。刷新或重新打开后记录保留；清除网站数据、卸载应用或更换设备后不会自动找回。微信、抖音、Web、APK 不自动共享身份。
-- 牌阵推荐、补充回答、解读和追问通过 `/client-jobs` 提交，再订阅 `/client-jobs/{job_id}/events` 接收 SSE。任务结果按用户隔离，保留 10 分钟。后端重启时正在运行的任务中断，已经落库的牌局和解读可从历史查看。
+- 牌阵推荐、补充回答、解读和追问通过 `/client-jobs` 提交，微信云托管默认通过 `callContainer` 调用 `/client-jobs/{job_id}/wait?after=版本号` 长轮询。其他端继续订阅 `/client-jobs/{job_id}/events` 接收 SSE。任务结果按用户隔离，保留 10 分钟。后端重启时正在运行的任务中断，已经落库的牌局和解读可从历史查看。
 - 电脑休眠、关机或断网会使所有端的后端功能不可用。没有公网入口时，本次部署只覆盖本机或同一局域网。
 
 ## 验证

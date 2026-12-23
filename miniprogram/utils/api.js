@@ -3,6 +3,7 @@ const dialog = require("./dialog")
 const { streamJob, chunkedRequest } = require("./job-stream")
 
 const cloud = config.transport === "cloud" && config.cloudEnv && config.cloudService
+const useCloudPoll = cloud && config.cloudJobTransport !== "sse"
 const baseUrl = cloud ? "" : String(config.baseUrl || "").trim().replace(/\/$/, "")
 
 let loginTask = null
@@ -80,6 +81,7 @@ function callCloud(method, path, data, token, options) {
     }
     const header = { "X-WX-SERVICE": config.cloudService }
     if (token) header.Authorization = "Bearer " + token
+    if (extra.range) header.Range = extra.range
     if (extra.responseType !== "arraybuffer") header["Content-Type"] = "application/json"
     const payload = {
       config: { env: config.cloudEnv },
@@ -106,10 +108,9 @@ function callCloud(method, path, data, token, options) {
 
 function callHttp(method, path, data, token, options) {
   const extra = options || {}
-  const httpBaseUrl = cloud ? config.streamBaseUrl : baseUrl
   return new Promise((resolve, reject) => {
     wx.request({
-      url: httpBaseUrl + (method === "GET" ? queryPath(path, data) : path),
+      url: baseUrl + (method === "GET" ? queryPath(path, data) : path),
       method,
       data: method === "GET" ? undefined : data,
       timeout: extra.timeout || 30000,
@@ -120,7 +121,7 @@ function callHttp(method, path, data, token, options) {
       },
       success: resolve,
       fail() {
-        reject(new Error(cloud ? "无法连接云托管服务，请重试。" : "无法连接服务器。请先启动后端，并在开发者工具中关闭域名校验。"))
+        reject(new Error("无法连接服务器。请先启动后端，并在开发者工具中关闭域名校验。"))
       },
     })
   })
@@ -151,7 +152,7 @@ function wakePause(res) {
 
 async function transport(method, path, data, token, options) {
   const started = Date.now()
-  const call = cloud && !(options && options.direct) ? callCloud : callHttp
+  const call = cloud ? callCloud : callHttp
   let attempt = 0
   while (true) {
     let delay, reason
@@ -248,7 +249,19 @@ function post(url, data) {
   const body = { operation: job.operation, payload: data || {} }
   if (job.resource_id) body.resource_id = job.resource_id
   const created = request("POST", "/client-jobs", body)
-  return streamJob(created, connectEvents, refreshSession, null, null, job.operation).done
+  return subscribeJob(created, null, null, job.operation).done
+}
+
+function subscribeJob(created, onEvent, onSections, operation) {
+  return streamJob(created, connectEvents, refreshSession, onEvent, onSections, operation,
+    useCloudPoll ? waitForState : null)
+}
+
+async function waitForState(jobId, after) {
+  // The subscription owns its deadline and retries. Never replay the POST.
+  const path = "/client-jobs/" + jobId + "/wait"
+  const res = await callCloud("GET", path, { after }, wx.getStorageSync("access_token"))
+  return { statusCode: res.statusCode, data: bodyOf(res) }
 }
 
 function connectEvents(path, handlers) {
@@ -271,7 +284,7 @@ function readingStream({ drawId, manual, jobId }, onSections) {
     operation: manual ? "manual_reading" : "reading",
     staged: true, payload: manual || { draw_id: drawId },
   })
-  return streamJob(created, connectEvents, refreshSession, null, onSections)
+  return subscribeJob(created, null, onSections)
 }
 
 function followStream(sessionId, payload, onEvent) {
@@ -280,7 +293,7 @@ function followStream(sessionId, payload, onEvent) {
     resource_id: sessionId,
     payload: payload || {},
   })
-  return streamJob(created, connectEvents, refreshSession, onEvent)
+  return subscribeJob(created, onEvent)
 }
 
 function fail(message) {
@@ -301,13 +314,30 @@ function media(path) {
   return baseUrl + full
 }
 
-function binary(path, { direct = false } = {}) {
-  return transport("GET", path, undefined, "", { direct, responseType: "arraybuffer", timeout: 60000 }).then((res) => {
+async function binary(path, { chunked = false } = {}) {
+  // The MP3 is larger than one cloud response. Only cache a complete file.
+  const size = 512 * 1024
+  let bytes
+  let offset = 0
+  while (true) {
+    const range = cloud && chunked ? `bytes=${offset}-${offset + size - 1}` : undefined
+    const res = await transport("GET", path, undefined, "", { range, responseType: "arraybuffer", timeout: 60000 })
     const header = res.header || {}
     const contentType = header["Content-Type"] || header["content-type"] || ""
-    if (res.statusCode >= 200 && res.statusCode < 300 && res.data) return { data: res.data, contentType }
-    throw new Error("图片读取失败")
-  })
+    if (res.statusCode === 200 && res.data && offset === 0) return { data: res.data, contentType }
+    const part = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(header["Content-Range"] || header["content-range"] || "")
+    if (!range || res.statusCode !== 206 || !part || Number(part[1]) !== offset ||
+        !res.data || !res.data.byteLength || Number(part[2]) + 1 !== offset + res.data.byteLength) {
+      throw new Error(chunked ? "音乐读取失败" : "图片读取失败")
+    }
+    const total = Number(part[3])
+    if (total < offset + res.data.byteLength || res.data.byteLength > size) throw new Error("音乐分段异常")
+    if (!bytes) bytes = new Uint8Array(total)
+    if (bytes.length !== total) throw new Error("音乐文件已变化")
+    bytes.set(new Uint8Array(res.data), offset)
+    offset += res.data.byteLength
+    if (offset === bytes.length) return { data: bytes.buffer, contentType }
+  }
 }
 
 module.exports = {

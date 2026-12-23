@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage
 from app.api import readings
 from app.api.client_jobs import _events, _preview
 from app.core.store import MemoryStore
+from app.core.security import read_user_id
 
 
 def states(response):
@@ -53,21 +54,27 @@ async def test_job_sse_replays_final_state_once_and_enforces_ownership(client, r
     assert final['result']['reading_id']
     assert (await client.get(path)).json() == final
     assert states(await client.get(path + '/events')) == [final]
+    assert (await client.get(path + '/wait?after=50')).json() == final
     assert runtime.llm.calls == 1 + int(rewrite)
     other = (await client.post('/auth/guest', json={})).json()['access_token']
     assert (await client.get(path + '/events', headers={'Authorization': 'Bearer ' + other})).status_code == 404
     assert (await client.get(path + '/events', headers={'Authorization': ''})).status_code == 401
+    assert (await client.get(path + '/wait', headers={'Authorization': 'Bearer ' + other})).status_code == 404
+    assert (await client.get(path + '/wait', headers={'Authorization': ''})).status_code == 401
     assert (await client.get(f'/client-jobs/{uuid.uuid4()}/events')).status_code == 404
 
 
-async def test_recommendation_clarification_and_resume_over_sse(client, runtime):
+@pytest.mark.parametrize('subscription', ['events', 'wait?after=0'])
+async def test_recommendation_clarification_and_resume(client, runtime, subscription):
     async def submit(body):
         response = await client.post('/client-jobs', json=body)
         assert response.status_code == 202
-        path = '/client-jobs/' + response.json()['job_id'] + '/events'
-        final = states(await asyncio.wait_for(client.get(path), 3))[-1]
+        path = '/client-jobs/' + response.json()['job_id'] + '/' + subscription
+        response = await asyncio.wait_for(client.get(path), 3)
+        final = states(response)[-1] if subscription == 'events' else response.json()
         assert final['status'] == 'done'
-        assert states(await client.get(path)) == [final]
+        replay = await client.get(path)
+        assert (states(replay) if subscription == 'events' else [replay.json()]) == [final]
         return final['result']
 
     runtime.llm.clarify = True
@@ -81,6 +88,42 @@ async def test_recommendation_clarification_and_resume_over_sse(client, runtime)
     assert result['status'] == 'ok' and result['rec_id'] == first['rec_id']
     assert result['recommendations'] and result['focus'] == '帮我看看；我和他的关系'
     assert runtime.llm.calls == 2
+
+
+async def test_long_poll_waits_for_new_revision_and_releases_subscription(client, runtime, monkeypatch):
+    from app.api import client_jobs
+
+    owner = read_user_id(client.headers['Authorization'].split()[1])
+    jid = uuid.uuid4()
+    key = f'client-job:{owner}:{jid}'
+    path = f'/client-jobs/{jid}/wait'
+    store = runtime.store
+    one = dict(status='pending', revision=1, sections=['第一张'])
+    two = dict(status='pending', revision=2, sections=['第一张', '第二张'])
+    assert (await client.get(path)).status_code == 404
+    assert (await client.get(path + '?after=-1')).status_code == 422
+    await store.publish_json(key, one, 60)
+    async with asyncio.timeout(3):
+        first = await client.get(path + '?after=0')
+        assert first.json() == one
+        assert first.headers['cache-control'] == 'no-store'
+        assert not store._watchers
+        waiting = asyncio.create_task(client.get(path + '?after=1'))
+        while key not in store._watchers:
+            await asyncio.sleep(0)
+        await store.publish_json(key, one, 60)
+        await asyncio.sleep(0)
+        assert not waiting.done()
+        await store.publish_json(key, two, 60)
+        assert (await waiting).json() == two
+        assert not store._watchers
+        monkeypatch.setattr(client_jobs, 'LONG_POLL_SECONDS', 0.03)
+        assert (await client.get(path + '?after=2')).json() == two
+        assert not store._watchers
+        error = dict(status='error', code=503, detail='处理失败')
+        await store.publish_json(key, error, 60)
+        assert (await client.get(path + '?after=2')).json() == error
+        assert not store._watchers
 
 
 async def test_stream_subscribe_race_live_updates_and_cleanup():

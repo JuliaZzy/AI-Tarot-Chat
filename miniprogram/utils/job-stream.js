@@ -117,7 +117,7 @@ function chunkedRequest(request, url, header, handlers) {
   return () => { if (task && task.abort) task.abort() }
 }
 
-function streamJob(created, connect, refresh, onEvent, onSections, operation) {
+function streamJob(created, connect, refresh, onEvent, onSections, operation, waitForState) {
   const display = onEvent ? paragraphDisplay(onEvent) : null
   const recommending = operation === "recommend" || operation === "resume"
   const started = Date.now()
@@ -135,6 +135,7 @@ function streamJob(created, connect, refresh, onEvent, onSections, operation) {
     let retryTimer
     let idleTimer
     let sectionRevision = 0
+    let after = 0
 
     function logTiming(status) {
       if (!recommending) return
@@ -143,7 +144,8 @@ function streamJob(created, connect, refresh, onEvent, onSections, operation) {
         operation, job_id: jobId, status,
         submit_ms: (acceptedAt == null ? now : acceptedAt) - started,
         first_state_ms: firstStateAt == null ? null : firstStateAt - acceptedAt,
-        sse_ms: acceptedAt == null ? null : now - acceptedAt,
+        transport: waitForState ? "poll" : "sse",
+        [waitForState ? "poll_ms" : "sse_ms"]: acceptedAt == null ? null : now - acceptedAt,
         elapsed_ms: now - started,
       })
     }
@@ -181,7 +183,7 @@ function streamJob(created, connect, refresh, onEvent, onSections, operation) {
           open()
         }, 20000)
       }
-      const parse = stateParser((state) => {
+      function receive(state) {
         if (current !== attempt) return
         if (firstStateAt == null) firstStateAt = Date.now()
         if (state.status === "error") {
@@ -203,7 +205,8 @@ function streamJob(created, connect, refresh, onEvent, onSections, operation) {
           sectionRevision = state.revision
           onSections(state.sections)
         } else if (display) display.update(state)
-      })
+      }
+      const parse = waitForState ? null : stateParser(receive)
       const handlers = {
         chunk(data) {
           if (current !== attempt) return
@@ -221,12 +224,54 @@ function streamJob(created, connect, refresh, onEvent, onSections, operation) {
           } else if ((!status || status === 200 || status >= 500) && retries < 3) {
             // Reattach only after a disconnect. Never resubmit the LLM job.
             retryTimer = setTimeout(open, 500 * 2 ** retries++)
+          } else if (waitForState && status === 404) {
+            fail(new Error("请求不存在或已过期"))
+          } else if (waitForState && status === 403) {
+            fail(new Error("云托管拒绝访问，请检查服务权限"))
           } else if (recommending) {
             fail(new Error(status === 403 ? "无法连接推荐服务，请检查合法域名配置" : "推荐连接已中断，请重试"))
           } else {
             fail(new Error(status === 403 ? "无法连接解读服务，请检查合法域名配置" : "连接已中断，请稍后查看历史记录"))
           }
         },
+      }
+      async function poll() {
+        while (current === attempt) {
+          const sent = Date.now()
+          let res
+          try {
+            res = await waitForState(jobId, after)
+          } catch (error) {
+            handlers.close(0)
+            return
+          }
+          // A cloud call may complete after page exit, login refresh or timeout.
+          if (current !== attempt) return
+          if (res.statusCode !== 200) {
+            handlers.close(res.statusCode)
+            return
+          }
+          const state = res.data
+          if (!state || !["pending", "done", "error"].includes(state.status)) {
+            fail(new Error("任务数据格式异常，请重试"))
+            return
+          }
+          retries = 0
+          if (state.status === "pending") {
+            const revision = state.revision || 0
+            if (revision <= after) {
+              // Avoid a tight loop if a gateway replays an unchanged snapshot.
+              if (Date.now() - sent < 250) await new Promise(resolve => setTimeout(resolve, 250))
+              continue
+            }
+            after = revision
+          }
+          receive(state)
+        }
+      }
+      if (waitForState) {
+        poll().catch(fail)
+        return
       }
       try {
         watchConnection()

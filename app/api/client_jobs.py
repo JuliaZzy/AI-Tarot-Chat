@@ -1,4 +1,4 @@
-"""Background AI jobs with resumable SSE snapshots and a legacy status endpoint."""
+"""Background AI jobs with resumable SSE, long polling and immediate snapshots."""
 import asyncio
 import json
 import time
@@ -7,7 +7,7 @@ from contextlib import aclosing
 from typing import Literal
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, ValidationError
 from redis.exceptions import ConnectionError as RedisConnectionError, TimeoutError as RedisTimeoutError
 from sse_starlette.sse import EventSourceResponse
@@ -25,6 +25,7 @@ from app.schemas.api import ManualDrawIn, ReadingCompatIn, ReadingIn, RecommendI
 
 log = structlog.get_logger()
 router = APIRouter(prefix='/client-jobs', tags=['client-jobs'])
+LONG_POLL_SECONDS = 8  # Leave room for transport within the client's 15 s cloud call.
 
 
 def _preview(text: str) -> str:
@@ -273,6 +274,37 @@ async def job_events(job_id: uuid.UUID, user_id: uuid.UUID = Depends(jwt_user_id
     log.info('job_sse_snapshot', job_id=str(job_id), status=initial['status'],
              redis_ms=round((time.monotonic() - started) * 1000))
     return EventSourceResponse(_events(store, key, initial), ping=8)
+
+
+@router.get('/{job_id}/wait')
+async def wait_job(job_id: uuid.UUID, response: Response, after: int = Query(0, ge=0),
+                   user_id: uuid.UUID = Depends(jwt_user_id)):
+    """Wait for a newer cumulative snapshot or replay the terminal state."""
+    key = f'client-job:{user_id}:{job_id}'
+    store = get_runtime().store
+    started = time.monotonic()
+    response.headers['Cache-Control'] = 'no-store'
+    latest = None
+    # watch_json subscribes before reading the current snapshot. Updates between
+    # calls are replayed, even if the worker has already finished on another replica.
+    try:
+        async with asyncio.timeout(LONG_POLL_SECONDS), aclosing(store.watch_json(key)) as states:
+            async for state in states:
+                if state is None:
+                    raise HTTPException(404, '请求不存在或已过期')
+                if state['status'] != 'pending' or state.get('revision', 0) > after:
+                    latest = state
+                    break
+                if latest is None or state.get('revision', 0) > latest.get('revision', 0):
+                    latest = state
+    except TimeoutError:
+        # A quiet job is a successful poll. The client keeps the same cursor.
+        pass
+    if latest is None:
+        raise HTTPException(503, '暂时无法读取任务进度')
+    log.info('job_wait_snapshot', job_id=str(job_id), status=latest['status'], after=after,
+             revision=latest.get('revision'), elapsed_ms=round((time.monotonic() - started) * 1000))
+    return latest
 
 
 @router.get('/{job_id}')

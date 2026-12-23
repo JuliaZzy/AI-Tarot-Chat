@@ -5,7 +5,12 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { streamJob } from '../src/utils/job-stream.js'
 
 const require = createRequire(import.meta.url)
+// Explicitly exercise the optional public SSE transport in these tests.
+const config = require('../../miniprogram/config.js')
+const previous = config.cloudJobTransport
+config.cloudJobTransport = 'sse'
 const api = require('../../miniprogram/utils/api.js')
+config.cloudJobTransport = previous
 const frame = (state) => 'event: state\r\ndata: ' + JSON.stringify(state)
   .replace(/[^\x00-\x7f]/g, (s) => '\\u' + s.charCodeAt(0).toString(16).padStart(4, '0')) + '\r\n\r\n'
 const partial = (text, revision, reset = 0) => ({ status: 'pending', partial: text, revision, reset })

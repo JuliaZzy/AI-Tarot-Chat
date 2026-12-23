@@ -192,6 +192,15 @@ async def test_background_music(client):
     assert music.status_code == 200, music.text
     assert music.headers["content-type"].startswith("audio/mpeg")
     assert music.content[:3] == b"ID3" or music.content[0] == 0xFF
+    size = 512 * 1024
+    parts = []
+    for start in range(0, len(music.content), size):
+        end = start + size - 1
+        part = await client.get("/music/hypnotic-piano.mp3", headers={"Range": f"bytes={start}-{end}"})
+        assert part.status_code == 206
+        assert part.headers["content-range"] == f"bytes {start}-{start + len(part.content) - 1}/{len(music.content)}"
+        parts.append(part.content)
+    assert b"".join(parts) == music.content
 
 
 async def test_login_and_spreads(client):

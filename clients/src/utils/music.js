@@ -50,8 +50,7 @@ function source() {
   const path = localPath()
   return exists(path).then((ready) => {
     if (ready) return path
-    // The complete MP3 exceeds the cloud container response size limit.
-    return api.binary(PATH, { direct: true }).then((file) => write(path, file.data))
+    return api.binary(PATH, { chunked: true }).then((file) => write(path, file.data))
   })
 }
 
