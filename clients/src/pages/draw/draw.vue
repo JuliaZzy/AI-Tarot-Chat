@@ -27,7 +27,7 @@
       <view class="sig-face">
         <view :class="&quot;flip &quot; + (sigFlipped ? 'flipped' : '') + &quot; &quot; + (sigTurning ? 'turning' : '')">
           <view class="flip-face back">
-            <card-back />
+            <card-back :hide-mark="(true)" />
           </view>
           <view class="flip-face front">
             <card-face :src="(significator.image)" :name="(sigFlipped ? significator.name : '')" :reversed="(significator.orientation === 'reversed')" />
@@ -46,7 +46,7 @@
         <view class="slot-face" :id="&quot;online-slot-&quot; + (index)" :data-index="(index)" @tap="onSlot">
           <view v-if="item.card" :class="&quot;flip &quot; + (item.flipped ? 'flipped' : '') + &quot; &quot; + (item.turning ? 'turning' : '') + &quot; &quot; + (item.landing ? 'landing' : '')">
             <view class="flip-face back">
-              <card-back />
+              <card-back :hide-mark="(true)" />
             </view>
             <view class="flip-face front">
               <card-face :src="(item.card.image)" :name="(item.flipped ? item.card.name : '')" :kicker="(item.flipped ? item.card.label : '')" :reversed="(item.card.orientation === 'reversed')" />
@@ -74,7 +74,7 @@
         <view class="slot-face" :data-index="(index)" @tap="onSlot">
           <view v-if="item.card" :class="&quot;flip &quot; + (item.flipped ? 'flipped' : '') + &quot; &quot; + (item.turning ? 'turning' : '') + &quot; &quot; + (item.landing ? 'landing' : '')">
             <view class="flip-face back">
-              <card-back />
+              <card-back :hide-mark="(true)" />
             </view>
             <view class="flip-face front">
               <card-face :src="(item.card.image)" :name="(item.flipped ? item.card.name : '')" :kicker="(item.flipped ? item.card.label : '')" :reversed="(item.card.orientation === 'reversed')" />
@@ -1470,6 +1470,11 @@ export default definition
   width: 100%;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
+}
+
+/* Keep the back's layout height but stop painting it after the reveal. */
+.flip.flipped:not(.turning) .flip-face.back {
+  visibility: hidden;
 }
 
 .flip-face.front {

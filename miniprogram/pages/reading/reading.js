@@ -258,9 +258,6 @@ Page({
     this.setData({ composerLines })
     this.measureComposer()
   },
-  save() {
-    wx.showToast({ title: "已记入占卜记录", icon: "none" })
-  },
   toggleCard(e) {
     const index = Number(e.currentTarget.dataset.index)
     const card = this.data.cards[index]

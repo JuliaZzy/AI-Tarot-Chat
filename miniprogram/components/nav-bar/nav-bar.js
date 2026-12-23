@@ -7,7 +7,6 @@ Component({
     brand: { type: Boolean, value: false },
     showBack: { type: Boolean, value: false },
     backHome: { type: Boolean, value: false },
-    showBookmark: { type: Boolean, value: false },
     rightText: { type: String, value: "" },
     band: { type: String, value: "" },
   },
@@ -84,9 +83,6 @@ Component({
     },
     onHistory() {
       this.triggerEvent("history")
-    },
-    onBookmark() {
-      this.triggerEvent("bookmark")
     },
     onMusic() {
       this.setData({ musicOn: music.toggle() })

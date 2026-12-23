@@ -2,7 +2,7 @@
   <view class="frame">
     <block wx:if="{{!quiet}}">
       <view class="diamond"></view>
-      <image class="mark" src="/static/spark.png" mode="aspectFit" />
+      <image wx:if="{{!hideMark}}" class="mark" src="/static/spark.png" mode="aspectFit" />
       <text class="latin">ARCANA</text>
     </block>
   </view>

@@ -4,7 +4,7 @@
   <view class="frame">
     <template v-if="!quiet">
       <view class="diamond"></view>
-      <image class="mark" src="/static/spark.png" mode="aspectFit" />
+      <image v-if="!hideMark" class="mark" src="/static/spark.png" mode="aspectFit" />
       <text class="latin">ARCANA</text>
     </template>
   </view>
@@ -17,6 +17,7 @@ import { defineComponent } from '../../platform/legacy'
 const definition = defineComponent({
   properties: {
     quiet: { type: Boolean, value: false },
+    hideMark: { type: Boolean, value: false },
   },
 })
 

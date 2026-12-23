@@ -1,7 +1,7 @@
 <!-- Generated from miniprogram/pages/reading/reading; edit the source and run npm run sync. -->
 <template>
 <view class="page">
-  <nav-bar title="牌面解析" :show-back="(true)" :back-home="(true)" :show-bookmark="(!busy || hasReading)" @bookmark="save" />
+  <nav-bar title="牌面解析" :show-back="(true)" :back-home="(true)" />
 
   <view :class="&quot;flow &quot; + (motion === 'page-leave' ? 'page-leave' : '')">
   <view :class="&quot;enter &quot; + (motion === 'page-enter' ? 'page-enter' : '')">
@@ -397,9 +397,6 @@ const definition = definePage({
     if (composerLines === this.data.composerLines) return
     this.setData({ composerLines })
     this.measureComposer()
-  },
-  save() {
-    uni.showToast({ title: "已记入占卜记录", icon: "none" })
   },
   toggleCard(e) {
     const index = Number(e.currentTarget.dataset.index)

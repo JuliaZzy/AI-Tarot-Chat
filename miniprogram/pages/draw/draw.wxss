@@ -360,6 +360,11 @@
   backface-visibility: hidden;
 }
 
+/* Keep the back's layout height but stop painting it after the reveal. */
+.flip.flipped:not(.turning) .flip-face.back {
+  visibility: hidden;
+}
+
 .flip-face.front {
   position: absolute;
   top: 0;

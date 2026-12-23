@@ -12,8 +12,7 @@
       <text class="title serif">{{title}}</text>
     </block>
     <view class="end">
-      <view wx:if="{{!brand && showBookmark}}" class="icon" hover-class="pressed" bindtap="onBookmark">☆</view>
-      <text wx:elif="{{!brand && rightText}}" class="count mono">{{rightText}}</text>
+      <text wx:if="{{!brand && rightText}}" class="count mono">{{rightText}}</text>
       <view class="icon speaker {{musicOn ? 'on' : ''}}" hover-class="pressed" catchtouchend="onMusic" catchtap="onMusic">
         <view class="horn">
           <view class="horn-base"></view>

@@ -25,7 +25,7 @@
       <view class="sig-face">
         <view class="flip {{sigFlipped ? 'flipped' : ''}} {{sigTurning ? 'turning' : ''}}">
           <view class="flip-face back">
-            <card-back />
+            <card-back hide-mark="{{true}}" />
           </view>
           <view class="flip-face front">
             <card-face
@@ -48,7 +48,7 @@
         <view class="slot-face" id="online-slot-{{index}}" data-index="{{index}}" bindtap="onSlot">
           <view wx:if="{{item.card}}" class="flip {{item.flipped ? 'flipped' : ''}} {{item.turning ? 'turning' : ''}} {{item.landing ? 'landing' : ''}}">
             <view class="flip-face back">
-              <card-back />
+              <card-back hide-mark="{{true}}" />
             </view>
             <view class="flip-face front">
               <card-face
@@ -81,7 +81,7 @@
         <view class="slot-face" data-index="{{index}}" bindtap="onSlot">
           <view wx:if="{{item.card}}" class="flip {{item.flipped ? 'flipped' : ''}} {{item.turning ? 'turning' : ''}} {{item.landing ? 'landing' : ''}}">
             <view class="flip-face back">
-              <card-back />
+              <card-back hide-mark="{{true}}" />
             </view>
             <view class="flip-face front">
               <card-face

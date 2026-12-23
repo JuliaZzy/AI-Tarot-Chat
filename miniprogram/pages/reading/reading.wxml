@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar title="牌面解析" show-back="{{true}}" back-home="{{true}}" show-bookmark="{{!busy || hasReading}}" bind:bookmark="save" />
+  <nav-bar title="牌面解析" show-back="{{true}}" back-home="{{true}}" />
 
   <view class="flow {{motion === 'page-leave' ? 'page-leave' : ''}}">
   <view class="enter {{motion === 'page-enter' ? 'page-enter' : ''}}">
